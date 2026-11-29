@@ -14,6 +14,8 @@ const STORE_STORAGE_KEYS = {
   LAST_CUSTOMER_PAYMENT: 'astro_store_last_customer_payment_prod_v1',
   COUPONS: 'astro_store_coupons_prod_v1',
   SPONSORS: 'astro_store_sponsors_prod_v1',
+  CONTRACTS: 'astro_store_contracts_prod_v1',
+  SIMULATOR_MODE: 'astro_store_simulator_mode_v1',
   SUPABASE_CFG: 'astro_store_supabase_cfg_prod_v1',
   IMAGE_CLOUD_CFG: 'astro_store_image_cloud_cfg_prod_v1',
   PAYMENT_ACCOUNTS: 'astro_store_pay_accounts_prod_v1',
@@ -85,8 +87,39 @@ const DEFAULT_PAYMENT_PLANS = [
 // Catálogo inicial vacío (solo datos reales subidos por el Admin)
 const DEFAULT_CATALOG_ITEMS = [];
 
+function isSimulatorModeEnabled() {
+  try {
+    return localStorage.getItem(STORE_STORAGE_KEYS.SIMULATOR_MODE) === 'true';
+  } catch (e) {
+    return false;
+  }
+}
+
+function setSimulatorModeEnabled(enabled) {
+  try {
+    if (enabled) {
+      localStorage.setItem(STORE_STORAGE_KEYS.SIMULATOR_MODE, 'true');
+    } else {
+      localStorage.removeItem(STORE_STORAGE_KEYS.SIMULATOR_MODE);
+    }
+  } catch (e) {}
+}
+
+function clearSimulatorSandbox() {
+  try {
+    Object.values(STORE_STORAGE_KEYS).forEach(k => {
+      localStorage.removeItem('sim_' + k);
+    });
+    localStorage.removeItem(STORE_STORAGE_KEYS.SIMULATOR_MODE);
+  } catch (e) {}
+}
+
 function loadFromStorage(key, fallback) {
   try {
+    if (isSimulatorModeEnabled()) {
+      const simSaved = localStorage.getItem('sim_' + key);
+      if (simSaved) return JSON.parse(simSaved);
+    }
     const saved = localStorage.getItem(key);
     if (saved) return JSON.parse(saved);
   } catch (e) {}
@@ -94,7 +127,8 @@ function loadFromStorage(key, fallback) {
 }
 
 function saveToStorage(key, value) {
-  localStorage.setItem(key, JSON.stringify(value));
+  const targetKey = isSimulatorModeEnabled() ? ('sim_' + key) : key;
+  localStorage.setItem(targetKey, JSON.stringify(value));
 }
 
 function loadStoreConfig() {
@@ -256,6 +290,80 @@ class StoreCloudService {
     return false;
   }
 
+  subscribeLiveUpdates(onChangeCallback) {
+    if (!this.client || this._liveChannel) return false;
+    try {
+      this._liveChannel = this.client
+        .channel('store-live-sync')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'store_collections' }, () => {
+          if (typeof onChangeCallback === 'function') onChangeCallback();
+        })
+        .subscribe();
+      return true;
+    } catch (e) {}
+    return false;
+  }
+
+  async uploadPdfBlobToConfiguredCloud(pdfBlob, fileName) {
+    const cfg = loadImageCloudCfg();
+    if (!pdfBlob || !this.client) return null;
+    if (cfg.provider === 'supabase' && cfg.param1) {
+      try {
+        const bucket = cfg.param1.trim();
+        const safeName = String(fileName || `Reporte_${Date.now()}.pdf`).replace(/[^a-zA-Z0-9._-]/g, '_');
+        const filePath = `reports/${Date.now()}_${safeName}`;
+        const { error } = await this.client.storage.from(bucket).upload(filePath, pdfBlob, {
+          contentType: 'application/pdf',
+          upsert: true
+        });
+        if (!error) {
+          const { data: pub } = this.client.storage.from(bucket).getPublicUrl(filePath);
+          if (pub?.publicUrl) return pub.publicUrl;
+        }
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  async listSupabaseStorageFiles() {
+    const cfg = loadImageCloudCfg();
+    if (!this.client || cfg.provider !== 'supabase' || !cfg.param1) {
+      return { enabled: false, bucket: '', files: [] };
+    }
+    const bucket = cfg.param1.trim();
+    const collected = [];
+    for (const folder of ['uploads', 'reports']) {
+      try {
+        const { data, error } = await this.client.storage.from(bucket).list(folder, { limit: 100 });
+        if (!error && Array.isArray(data)) {
+          data.forEach(f => {
+            if (f.name && f.name !== '.emptyFolderPlaceholder') {
+              collected.push({
+                path: `${folder}/${f.name}`,
+                name: f.name,
+                folder,
+                size: f.metadata?.size || 0,
+                createdAt: f.created_at || f.updated_at || ''
+              });
+            }
+          });
+        }
+      } catch (e) {}
+    }
+    return { enabled: true, bucket, files: collected };
+  }
+
+  async deleteSupabaseStorageFile(filePath) {
+    const cfg = loadImageCloudCfg();
+    if (!this.client || cfg.provider !== 'supabase' || !cfg.param1 || !filePath) return false;
+    try {
+      const { error } = await this.client.storage.from(cfg.param1.trim()).remove([filePath]);
+      return !error;
+    } catch (e) {
+      return false;
+    }
+  }
+
   async pullAllFromCloud(options = {}) {
     if (!this.client) return null;
     try {
@@ -374,6 +482,7 @@ window.storeCloud = new StoreCloudService();
 const _baseSaveToStorage = saveToStorage;
 saveToStorage = function (key, value) {
   _baseSaveToStorage(key, value);
+  if (isSimulatorModeEnabled()) return; // En Modo Simulador todo queda aislado localmente, nunca sube a Supabase
   const syncable = [
     STORE_STORAGE_KEYS.CONFIG,
     STORE_STORAGE_KEYS.CATALOG,
@@ -385,7 +494,8 @@ saveToStorage = function (key, value) {
     STORE_STORAGE_KEYS.PAYMENT_ACCOUNTS,
     STORE_STORAGE_KEYS.PAYMENT_PLANS,
     STORE_STORAGE_KEYS.COUPONS,
-    STORE_STORAGE_KEYS.SPONSORS
+    STORE_STORAGE_KEYS.SPONSORS,
+    STORE_STORAGE_KEYS.CONTRACTS
   ];
   if (syncable.includes(key) && window.storeCloud && window.storeCloud.isConnected) {
     if (key === STORE_STORAGE_KEYS.ACTIVE_JOBS) {
@@ -400,6 +510,11 @@ saveToStorage = function (key, value) {
     window.storeCloud.pushCollection(key, value);
   }
 };
+
+function loadContracts() {
+  const data = loadFromStorage(STORE_STORAGE_KEYS.CONTRACTS, []);
+  return Array.isArray(data) ? data : [];
+}
 
 function loadPaymentAccounts() {
   const data = loadFromStorage(STORE_STORAGE_KEYS.PAYMENT_ACCOUNTS, DEFAULT_PAYMENT_ACCOUNTS);

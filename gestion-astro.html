@@ -11,6 +11,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body data-page="admin" class="min-h-screen lg:h-[100dvh] w-full overflow-x-hidden lg:overflow-hidden flex flex-col selection:bg-sky-500 selection:text-white">
@@ -73,11 +74,20 @@
 
         <!-- Dashboard Admin Autenticado -->
         <section id="admin-dashboard-box" class="hidden space-y-4">
-          <!-- Sub-barra móvil/tablet para pestañas Admin (Grid simétrico 3x2) -->
-          <div class="grid grid-cols-3 xl:hidden gap-1.5 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-800">
+          <!-- Banner de Modo Simulador -->
+          <div id="admin-simulator-banner" class="hidden p-3.5 rounded-2xl bg-amber-500/20 border border-amber-400/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="text-xs text-amber-200">
+              <strong class="text-amber-300 uppercase tracking-wide">Modo Simulador Activo:</strong> Los cambios se guardan solo en tu equipo (sandbox local) y no modifican Supabase.
+            </div>
+            <button type="button" onclick="toggleSimulatorMode(false, true)" class="px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold shrink-0">Desactivar y Limpiar</button>
+          </div>
+
+          <!-- Sub-barra móvil/tablet para pestañas Admin -->
+          <div class="grid grid-cols-3 sm:grid-cols-4 xl:hidden gap-1.5 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-800">
             <button id="adm-mob-catalogo" onclick="switchAdminTab('catalogo')" class="px-2 py-2 rounded-xl text-xs font-bold bg-sky-600 text-white text-center truncate">Catálogo</button>
             <button id="adm-mob-proyectos" onclick="switchAdminTab('proyectos')" class="px-2 py-2 rounded-xl text-xs font-medium text-slate-300 text-center truncate">Proyectos</button>
             <button id="adm-mob-trabajos" onclick="switchAdminTab('trabajos')" class="px-2 py-2 rounded-xl text-xs font-medium text-slate-300 text-center truncate">Trabajos</button>
+            <button id="adm-mob-contratos" onclick="switchAdminTab('contratos')" class="px-2 py-2 rounded-xl text-xs font-medium text-slate-300 text-center truncate">Contratos</button>
             <button id="adm-mob-pasarela" onclick="switchAdminTab('pasarela')" class="px-2 py-2 rounded-xl text-xs font-medium text-slate-300 text-center truncate">Pasarela</button>
             <button id="adm-mob-tienda" onclick="switchAdminTab('tienda')" class="px-2 py-2 rounded-xl text-xs font-medium text-slate-300 text-center truncate">Tienda</button>
             <button id="adm-mob-seguridad" onclick="switchAdminTab('seguridad')" class="px-2 py-2 rounded-xl text-xs font-medium text-slate-300 text-center truncate">Seguridad</button>
@@ -403,6 +413,59 @@
               </div>
 
               <div id="admin-jobs-list" class="space-y-3"></div>
+            </div>
+
+            <!-- REPORTE SEMANAL / MENSUAL DE TRABAJOS Y GANANCIAS + PDF -->
+            <div class="bento-card p-6 space-y-4 border border-emerald-500/30">
+              <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div>
+                  <h3 class="text-base font-extrabold text-white">Reporte de Trabajos y Ganancias (Semanal / Mensual)</h3>
+                  <p class="text-xs text-slate-400">Consulta cuánto has ganado, trabajos realizados por período, códigos, clientes y descarga el reporte en PDF.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <select id="admin-jobs-report-period" onchange="renderAdminJobsPeriodReport()" class="bg-slate-950 text-white text-xs font-semibold px-3 py-2 rounded-xl border border-slate-700">
+                    <option value="week">Esta Semana (Últimos 7 días)</option>
+                    <option value="month" selected>Este Mes</option>
+                    <option value="prev_month">Mes Anterior</option>
+                    <option value="all">Todo el Historial</option>
+                  </select>
+                  <button type="button" onclick="downloadAdminJobsPeriodPdf()" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition flex items-center gap-1.5">
+                    <i data-lucide="file-down" class="w-4 h-4"></i>
+                    <span>Descargar Reporte PDF</span>
+                  </button>
+                </div>
+              </div>
+              <div id="admin-jobs-report-summary" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+              <div id="admin-jobs-report-table" class="space-y-2 max-h-72 overflow-y-auto hover-scroll"></div>
+            </div>
+          </div>
+
+          <!-- MÓDULO ADMIN 1.8: CONTRATOS PRIVADOS CON FIRMA EN PANTALLA -->
+          <div id="admin-panel-contratos" class="hidden space-y-5 animate-fade-in">
+            <div class="bento-card p-6 border border-indigo-500/30 space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h3 id="admin-contract-form-title" class="text-base font-extrabold text-white">Contratos Privados (Solo Admin)</h3>
+                  <p class="text-xs text-slate-400">Crea un contrato para un proyecto o cliente y pásale el teléfono para que firme directamente en la pantalla.</p>
+                </div>
+                <button id="admin-contract-cancel-edit" type="button" onclick="cancelEditContract()" class="hidden text-xs text-slate-400 hover:text-white">Cancelar edición</button>
+              </div>
+              <form onsubmit="handleSaveContract(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <input id="ctr-title" type="text" required placeholder="Título del Contrato / Proyecto *" class="lg:col-span-2 bg-slate-950 text-white text-sm px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                <input id="ctr-client" type="text" required placeholder="Nombre del Cliente *" class="bg-slate-950 text-white text-sm px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                <input id="ctr-doc" type="text" placeholder="Cédula / RIF / Documento" class="bg-slate-950 text-white text-sm px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                <input id="ctr-phone" type="tel" placeholder="Teléfono / WhatsApp" class="bg-slate-950 text-white text-sm px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                <input id="ctr-amount" type="text" placeholder="Monto / Acuerdo (ej. $120 - 50%/50%)" class="bg-slate-950 text-white text-sm px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                <input id="ctr-date" type="date" class="bg-slate-950 text-white text-sm px-3.5 py-2 rounded-xl border border-slate-700" />
+                <button type="button" onclick="fillDefaultContractTemplate()" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-bold border border-slate-700">Usar Plantilla Base</button>
+                <textarea id="ctr-body" rows="6" required placeholder="Cláusulas y términos del contrato *" class="sm:col-span-2 lg:col-span-4 bg-slate-950 text-white text-xs leading-relaxed px-3.5 py-2.5 rounded-xl border border-slate-700"></textarea>
+                <button type="submit" class="sm:col-span-2 lg:col-span-1 py-2.5 px-5 rounded-xl font-bold text-white bg-astro-gradient">Guardar Contrato</button>
+              </form>
+            </div>
+
+            <div class="bento-card p-6 space-y-3">
+              <h3 class="text-sm font-extrabold text-white">Contratos Registrados (Privados)</h3>
+              <div id="admin-contracts-list" class="space-y-3"></div>
             </div>
           </div>
 
@@ -767,6 +830,39 @@
               </div>
             </div>
 
+            <!-- MODO SIMULADOR (SANDBOX) Y GESTOR VISUAL DE ESPACIO EN LA NUBE -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div class="bento-card p-6 border border-amber-500/35 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 class="text-base font-extrabold text-white">Modo Simulador (Sandbox General)</h3>
+                    <p class="text-xs text-slate-400">Actívalo para probar cambios en la web y el panel admin de forma local sin afectar Supabase. Al desactivarlo puedes borrar todo lo simulado.</p>
+                  </div>
+                  <span id="sim-status-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300 shrink-0">Desactivado</span>
+                </div>
+                <div class="flex flex-wrap gap-2 pt-1">
+                  <button type="button" id="sim-toggle-btn" onclick="toggleSimulatorMode()" class="px-4 py-2 rounded-xl font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 text-xs transition">Activar Modo Simulador</button>
+                  <button type="button" onclick="toggleSimulatorMode(false, true)" class="px-4 py-2 rounded-xl font-bold text-rose-300 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-xs transition">Limpiar Datos Simulados</button>
+                </div>
+              </div>
+
+              <div class="bento-card p-6 border border-sky-500/35 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 class="text-base font-extrabold text-white">Gestor Visual de Espacio en la Nube</h3>
+                    <p class="text-xs text-slate-400">Uso estimado de Supabase (Plan gratuito 500 MB) y limpieza rápida para liberar espacio.</p>
+                  </div>
+                  <button type="button" onclick="renderAdminCloudStorageManager()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 text-[11px] font-bold">Analizar</button>
+                </div>
+                <div id="admin-cloud-space-bars" class="space-y-2.5"></div>
+                <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-800">
+                  <button type="button" onclick="cleanupOldConfirmedCaptures()" class="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-[11px] font-bold">Limpiar Captures Confirmados</button>
+                  <button type="button" onclick="cleanupCompletedCancelledJobs()" class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-[11px] font-bold">Limpiar Trabajos Cerrados</button>
+                </div>
+                <div id="admin-supabase-storage-files" class="space-y-1.5 pt-2 max-h-40 overflow-y-auto hover-scroll"></div>
+              </div>
+            </div>
+
             <div class="bento-card p-6 space-y-3">
                 <h3 class="text-base font-extrabold text-white">Respaldo Total (JSON)</h3>
                 <p class="text-xs text-slate-400">Exporta o importa catálogo, planes por producto, cuentas de cobro y configuración.</p>
@@ -787,6 +883,31 @@
   <div id="item-detail-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-2xl bento-card bg-slate-950 border border-sky-500/30 p-5 sm:p-7 max-h-[90vh] hover-scroll shadow-2xl animate-fade-in">
       <div id="item-detail-modal-body" class="space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- MODAL DE FIRMA EN PANTALLA PARA CLIENTES (CONTRATOS PRIVADOS) -->
+  <div id="contract-signature-modal" class="hidden fixed inset-0 z-[80] bg-slate-950/95 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6">
+    <div class="max-w-3xl w-full mx-auto flex items-center justify-between gap-3 border-b border-slate-800 pb-3">
+      <div>
+        <div class="text-xs font-bold text-indigo-300 uppercase tracking-wider">Firma Digital en Pantalla</div>
+        <h3 id="sig-modal-title" class="text-base sm:text-lg font-extrabold text-white">Contrato</h3>
+        <p id="sig-modal-client" class="text-xs text-slate-400">Cliente</p>
+      </div>
+      <button type="button" onclick="closeContractSignatureModal()" class="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Salir</button>
+    </div>
+
+    <div class="max-w-3xl w-full mx-auto my-3 flex-1 min-h-0 flex flex-col gap-3">
+      <div id="sig-modal-preview" class="p-3.5 rounded-2xl bg-slate-900 border border-slate-800 text-xs text-slate-300 max-h-36 overflow-y-auto whitespace-pre-line"></div>
+      <div class="flex-1 min-h-[220px] flex flex-col">
+        <label class="text-xs font-bold text-sky-300 mb-1.5">Firme con su dedo o puntero dentro del recuadro blanco:</label>
+        <canvas id="contract-sig-canvas" class="w-full flex-1 bg-white rounded-2xl border-2 border-indigo-500/60 touch-none cursor-crosshair"></canvas>
+      </div>
+    </div>
+
+    <div class="max-w-3xl w-full mx-auto flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800">
+      <button type="button" onclick="clearContractSignatureCanvas()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-300 text-xs font-bold">Limpiar Firma</button>
+      <button type="button" onclick="saveContractSignature()" class="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs sm:text-sm font-extrabold">Aceptar y Estampar Firma</button>
     </div>
   </div>
   <script src="js/catalog.js"></script>

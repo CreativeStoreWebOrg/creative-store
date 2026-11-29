@@ -11,6 +11,9 @@ const STORE_STATE = {
   editingProjectId: null,
   editingJobId: null,
   editingSponsorId: null,
+  editingContractId: null,
+  contracts: [],
+  signingContractId: null,
   draftItemImages: [],
   draftProjectImages: [],
   draftJobDeliverables: [],
@@ -204,6 +207,7 @@ function initStore() {
   STORE_STATE.sponsors = loadSponsors();
   STORE_STATE.paymentAccounts = loadPaymentAccounts();
   STORE_STATE.paymentPlans = loadPaymentPlans();
+  STORE_STATE.contracts = typeof loadContracts === 'function' ? loadContracts() : [];
   STORE_STATE.bcvRates = loadCachedBcvRates();
   STORE_STATE.isAdminAuthenticated = sessionStorage.getItem(STORE_STORAGE_KEYS.ADMIN_AUTH) === 'true'
     || (isCurrentDeviceTrusted() && !sessionStorage.getItem('astro_admin_manual_logout'));
@@ -221,23 +225,48 @@ function initStore() {
   } catch (e) {}
 
   switchView(resolveViewFromURL(), false);
+  updateSimulatorUI();
   syncBcvRates(false);
   checkCustomerPaymentStatus(false);
 
   // Sincronizar con Supabase al iniciar SIN resetear scroll ni interrumpir escritura
   if (window.storeCloud && window.storeCloud.isConnected) {
     syncAllFromSupabase(false, { preserveScroll: true, preserveForms: true });
+    if (typeof window.storeCloud.subscribeLiveUpdates === 'function') {
+      let liveDebounce = null;
+      window.storeCloud.subscribeLiveUpdates(() => {
+        clearTimeout(liveDebounce);
+        liveDebounce = setTimeout(() => {
+          if (!isUserInteractingWithForm()) {
+            syncAllFromSupabase(false, { preserveScroll: true, preserveForms: true });
+          }
+        }, 450);
+      });
+    }
   }
 
-  // Polling ligero cada 8s SOLO en vista pública cuando el cliente espera confirmación y no está escribiendo
+  // Sincronización automática al volver a la pestaña/ventana sin refrescar manualmente
+  const triggerForegroundSync = () => {
+    if (document.hidden || isUserInteractingWithForm()) return;
+    if (window.storeCloud && window.storeCloud.isConnected) {
+      syncAllFromSupabase(false, { preserveScroll: true, preserveForms: true });
+    }
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) triggerForegroundSync();
+  });
+  window.addEventListener('focus', triggerForegroundSync);
+
+  // Polling ligero cada 6s en vista pública para reflejar cambios del Admin sin refrescar
   setInterval(() => {
     if (STORE_STATE.currentView !== 'public') return;
     if (isUserInteractingWithForm()) return;
-    const lastPay = loadFromStorage(STORE_STORAGE_KEYS.LAST_CUSTOMER_PAYMENT, null);
-    if (lastPay && lastPay.reportId && !lastPay.notifiedConfirmed && window.storeCloud && window.storeCloud.isConnected) {
-      syncAllFromSupabase(false, { preserveScroll: true, preserveForms: true, onlyPaymentCheck: true });
+    if (window.storeCloud && window.storeCloud.isConnected) {
+      const lastPay = loadFromStorage(STORE_STORAGE_KEYS.LAST_CUSTOMER_PAYMENT, null);
+      const onlyPay = Boolean(lastPay && lastPay.reportId && !lastPay.notifiedConfirmed);
+      syncAllFromSupabase(false, { preserveScroll: true, preserveForms: true, onlyPaymentCheck: onlyPay && false });
     }
-  }, 8000);
+  }, 6000);
 
   // Sincronización en tiempo real entre pestañas (cuando el Admin confirma el pago)
   window.addEventListener('storage', ev => {
@@ -444,6 +473,7 @@ function renderNavigationChrome(viewName) {
       { key: 'catalogo', label: 'Catálogo', icon: 'shopping-bag' },
       { key: 'proyectos', label: 'Proyectos', icon: 'briefcase' },
       { key: 'trabajos', label: 'Trabajos', icon: 'clock' },
+      { key: 'contratos', label: 'Contratos', icon: 'file-signature' },
       { key: 'pasarela', label: 'Pasarela', icon: 'wallet' },
       { key: 'tienda', label: 'Tienda', icon: 'sliders' },
       { key: 'seguridad', label: 'Seguridad', icon: 'shield-check' }
@@ -1018,13 +1048,75 @@ function calculateCouponDiscount(itemsOrSubtotal, coupon) {
   return Math.min(eligibleSubtotal, (eligibleSubtotal * val) / 100);
 }
 
-function validateAndApplyCouponCode(rawCode) {
+function showCouponNoticeModal({ title, subtitle = 'Detalle de validación y alcance', tone = 'info', bodyHtml = '', replaceCode = null }) {
+  const modal = document.getElementById('coupon-notice-modal');
+  if (!modal) {
+    showToast(title, tone === 'error' ? 'error' : 'success');
+    return;
+  }
+  const titleEl = document.getElementById('coupon-notice-title');
+  const subEl = document.getElementById('coupon-notice-subtitle');
+  const bodyEl = document.getElementById('coupon-notice-body');
+  const iconWrap = document.getElementById('coupon-notice-icon-wrap');
+  const actionsEl = document.getElementById('coupon-notice-actions');
+
+  if (titleEl) titleEl.textContent = title || 'Información del Cupón';
+  if (subEl) subEl.textContent = subtitle;
+  if (bodyEl) bodyEl.innerHTML = bodyHtml;
+
+  if (iconWrap) {
+    iconWrap.className = tone === 'error'
+      ? 'w-10 h-10 rounded-2xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-rose-300 shrink-0'
+      : tone === 'warning'
+      ? 'w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-300 shrink-0'
+      : 'w-10 h-10 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-300 shrink-0';
+  }
+
+  if (actionsEl) {
+    const replaceBtn = replaceCode
+      ? `<button type="button" onclick="closeCouponNoticeModal(); validateAndApplyCouponCode('${escapeHtml(replaceCode)}', { allowReplace: true }); renderCart(); if (STORE_STATE.publicTab === 'pasarela') renderPasarelaModule();" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 transition">Cambiar por ${escapeHtml(replaceCode)}</button>`
+      : '';
+    actionsEl.innerHTML = `${replaceBtn}<button type="button" onclick="closeCouponNoticeModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white transition">Cerrar / Entendido</button>`;
+  }
+
+  modal.classList.remove('hidden');
+  if (window.lucide) window.lucide.createIcons();
+}
+
+function closeCouponNoticeModal() {
+  const modal = document.getElementById('coupon-notice-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function validateAndApplyCouponCode(rawCode, options = {}) {
   const code = String(rawCode || '').trim().toUpperCase();
   if (!code) return null;
 
+  const allowReplace = Boolean(options.allowReplace);
+  if (STORE_STATE.appliedCoupon && STORE_STATE.appliedCoupon.code.toUpperCase() !== code && !allowReplace) {
+    showCouponNoticeModal({
+      title: 'Solo puedes usar 1 código a la vez',
+      subtitle: 'Límite de cupón por operación',
+      tone: 'warning',
+      replaceCode: code,
+      bodyHtml: `
+        <p>Ya tienes activo el código <strong class="text-white font-mono">${escapeHtml(STORE_STATE.appliedCoupon.code)}</strong>. Solo se permite canjear o aplicar <strong>1 cupón/código</strong> por pedido.</p>
+        <div class="p-3 rounded-xl bg-slate-900 border border-slate-800 text-[11px] text-slate-300">
+          ¿Deseas reemplazarlo por <strong class="text-amber-300 font-mono">${escapeHtml(code)}</strong> o mantener el actual?
+        </div>
+      `
+    });
+    return null;
+  }
+
   const found = STORE_STATE.coupons.find(c => c.code.toUpperCase() === code && c.active !== false);
   if (!found) {
-    showToast(`Código "${code}" no encontrado o inactivo`, 'error');
+    showCouponNoticeModal({
+      title: 'Código no válido o inactivo',
+      subtitle: `Código consultado: ${code}`,
+      tone: 'error',
+      bodyHtml: `<p>El código <strong class="text-white font-mono">${escapeHtml(code)}</strong> no existe, fue desactivado o ya agotó sus usos.</p>`
+    });
     return null;
   }
 
@@ -1032,11 +1124,17 @@ function validateAndApplyCouponCode(rawCode) {
   if (expDate) {
     const today = new Date().toISOString().slice(0, 10);
     if (today > expDate) {
-      showToast(`El código "${code}" expiró el ${expDate}`, 'error');
+      showCouponNoticeModal({
+        title: 'Código vencido',
+        subtitle: `Expiró el ${expDate}`,
+        tone: 'error',
+        bodyHtml: `<p>El código <strong class="text-white font-mono">${escapeHtml(code)}</strong> venció el <strong>${escapeHtml(expDate)}</strong> y ya no puede aplicarse.</p>`
+      });
       return null;
     }
   }
 
+  const scopeSummary = formatCouponPublicScopeSummary(found);
   const activeItems = STORE_STATE.checkoutDirectItem ? [STORE_STATE.checkoutDirectItem] : STORE_STATE.cart;
   if (activeItems.length && found.scopeType && found.scopeType !== 'all') {
     const hasMatch = activeItems.some(ci => {
@@ -1044,15 +1142,34 @@ function validateAndApplyCouponCode(rawCode) {
       return doesCatalogItemMatchCoupon(catItem, found);
     });
     if (!hasMatch) {
-      showToast(`El código "${found.code}" no aplica a los artículos actuales (${formatCouponPublicScopeSummary(found)})`, 'error');
+      showCouponNoticeModal({
+        title: 'Cupón no compatible con tu carrito',
+        subtitle: `Código: ${found.code}`,
+        tone: 'warning',
+        bodyHtml: `
+          <p>Este código <strong>no aplica</strong> a los productos o servicios que tienes seleccionados actualmente.</p>
+          <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 font-semibold">${escapeHtml(scopeSummary)}</div>
+        `
+      });
       return null;
     }
   }
 
   STORE_STATE.appliedCoupon = found;
-  showToast(found.kind === 'especial'
-    ? `Código especial "${found.code}" reconocido`
-    : `Cupón "${found.code}" aplicado`);
+  const benefitText = found.kind === 'descuento'
+    ? (found.discountType === 'fixed' ? `Descuento de $${found.discountValue}` : `Descuento del ${found.discountValue}%`)
+    : (found.specifications || 'Beneficio especial');
+
+  showCouponNoticeModal({
+    title: `¡Código ${found.code} aplicado!`,
+    subtitle: found.kind === 'especial' ? 'Código Especial' : 'Cupón Promocional',
+    tone: 'success',
+    bodyHtml: `
+      <p><strong class="text-white">Beneficio:</strong> <span class="text-emerald-300 font-bold">${escapeHtml(benefitText)}</span></p>
+      ${found.specifications ? `<p class="text-slate-300">${escapeHtml(found.specifications)}</p>` : ''}
+      <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 font-semibold">${escapeHtml(scopeSummary)}</div>
+    `
+  });
   return found;
 }
 
@@ -1526,7 +1643,7 @@ async function handleReceiptUpload(e) {
     const finalUrl = window.storeCloud
       ? await window.storeCloud.uploadImageToConfiguredCloud(file, compressed)
       : compressed;
-    STORE_STATE.checkoutReceipt = { dataUrl: finalUrl, fileName: file.name };
+    STORE_STATE.checkoutReceipt = { dataUrl: finalUrl, localDataUrl: compressed, fileName: file.name };
     renderPasarelaModule();
     showToast('Comprobante cargado en alta nitidez');
   } catch (err) {
@@ -1553,6 +1670,223 @@ function previewCustomerCheckoutReceipt() {
 function clearCheckoutReceipt() {
   STORE_STATE.checkoutReceipt = null;
   renderPasarelaModule();
+}
+
+async function resolveImageForPdf(src) {
+  if (!src) return null;
+  return new Promise(resolve => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        if (String(src).startsWith('data:image/')) {
+          resolve({ dataUrl: src, w: img.naturalWidth || img.width || 1, h: img.naturalHeight || img.height || 1 });
+          return;
+        }
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth || img.width;
+        c.height = img.naturalHeight || img.height;
+        c.getContext('2d').drawImage(img, 0, 0);
+        resolve({ dataUrl: c.toDataURL('image/jpeg', 0.85), w: c.width || 1, h: c.height || 1 });
+      } catch (e) {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+async function generateAndDeliverPdfReport(opts = {}) {
+  const jspdfLib = window.jspdf && window.jspdf.jsPDF ? window.jspdf.jsPDF : null;
+  if (!jspdfLib) return { fileName: null, pdfUrl: null };
+
+  const doc = new jspdfLib({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const brand = STORE_STATE.config?.brandName || 'Creative Store';
+  const sym = STORE_STATE.config?.currencySymbol || '$';
+  const usdRate = Number(STORE_STATE.bcvRates?.usd || 0);
+  const nowStr = new Date().toLocaleString('es-VE');
+  const fileName = opts.fileName || `Reporte_${opts.code || Date.now()}.pdf`;
+
+  doc.setFillColor(11, 17, 32);
+  doc.rect(0, 0, 210, 32, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(17);
+  doc.text(brand, 14, 15);
+  doc.setFontSize(9.5);
+  doc.setTextColor(125, 211, 252);
+  doc.text(String(opts.docType || 'REPORTE OFICIAL DE OPERACIÓN').toUpperCase(), 14, 22);
+  doc.setTextColor(203, 213, 225);
+  doc.text(`Fecha: ${nowStr}`, 196, 15, { align: 'right' });
+  if (opts.code) {
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(255, 255, 255);
+    doc.text(`Código: ${opts.code}${opts.pin ? ` | PIN: ${opts.pin}` : ''}`, 196, 22, { align: 'right' });
+  }
+
+  let y = 42;
+  doc.setTextColor(15, 23, 42);
+  doc.setFillColor(241, 245, 249);
+  doc.roundedRect(14, y, 182, 28, 2, 2, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.text('Datos del Cliente y Transacción', 18, y + 7);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.text(`Cliente: ${opts.customerName || 'N/A'}`, 18, y + 13);
+  doc.text(`Teléfono: ${opts.customerPhone || 'No especificado'}`, 110, y + 13);
+  doc.text(`Modalidad / Plan: ${opts.planName || 'Acordado'}`, 18, y + 19);
+  doc.text(`Cuenta Destino: ${opts.accountMethod || 'Por acordar'}`, 110, y + 19);
+  doc.text(`Referencia: ${opts.reference || 'N/A'}`, 18, y + 25);
+  if (usdRate > 0) doc.text(`Tasa BCV ref.: Bs. ${usdRate.toFixed(2)}`, 110, y + 25);
+
+  y += 35;
+
+  const items = Array.isArray(opts.items) ? opts.items : [];
+  if (items.length) {
+    doc.setFillColor(30, 41, 59);
+    doc.rect(14, y, 182, 8, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.text('Cant.', 17, y + 5.5);
+    doc.text('Producto / Servicio', 32, y + 5.5);
+    doc.text('Subtotal USD', 150, y + 5.5, { align: 'right' });
+    doc.text('Equiv. Bs', 193, y + 5.5, { align: 'right' });
+    y += 8;
+
+    doc.setTextColor(15, 23, 42);
+    doc.setFont('helvetica', 'normal');
+    items.forEach((it, idx) => {
+      if (y > 255) { doc.addPage(); y = 20; }
+      if (idx % 2 === 1) {
+        doc.setFillColor(248, 250, 252);
+        doc.rect(14, y, 182, 7.5, 'F');
+      }
+      const qty = Number(it.qty || 1);
+      const lineUsd = Number(it.subtotal !== undefined ? it.subtotal : (Number(it.price || 0) * qty));
+      const label = doc.splitTextToSize(`${it.name || 'Servicio'}${it.detail ? ` [${it.detail}]` : ''}`, 102)[0];
+      doc.text(String(qty), 18, y + 5);
+      doc.text(label, 32, y + 5);
+      doc.text(`${sym}${lineUsd.toFixed(2)}`, 150, y + 5, { align: 'right' });
+      doc.text(usdRate > 0 ? formatBs(lineUsd, usdRate) : '-', 193, y + 5, { align: 'right' });
+      y += 7.5;
+    });
+    y += 5;
+  }
+
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.roundedRect(14, y, 182, 34, 2, 2, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(15, 23, 42);
+  doc.text('Resumen Económico y Detalles', 18, y + 7);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+
+  let ry = y + 13;
+  if (opts.couponText) {
+    doc.setTextColor(2, 132, 199);
+    doc.text(doc.splitTextToSize(`Cupón / Código: ${opts.couponText}`, 174)[0], 18, ry);
+    ry += 5.5;
+  }
+  doc.setTextColor(15, 23, 42);
+  if (opts.totalAmount !== undefined) {
+    doc.text(`Total Completo: ${sym}${Number(opts.totalAmount).toFixed(2)}${usdRate > 0 ? ` (${formatBs(opts.totalAmount, usdRate)})` : ''}`, 18, ry);
+    ry += 5.5;
+  }
+  if (opts.payNow !== undefined) {
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(5, 150, 105);
+    doc.text(`Monto Pagado / Reportado: ${sym}${Number(opts.payNow).toFixed(2)}${usdRate > 0 ? ` (${formatBs(opts.payNow, usdRate)})` : ''}`, 18, ry);
+    ry += 5.5;
+  }
+  if (opts.remaining !== undefined && Number(opts.remaining) > 0) {
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(180, 83, 9);
+    doc.text(`Saldo Pendiente: ${sym}${Number(opts.remaining).toFixed(2)}${usdRate > 0 ? ` (${formatBs(opts.remaining, usdRate)})` : ''}`, 18, ry);
+  }
+  if (opts.notes) {
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(51, 65, 85);
+    const noteLines = doc.splitTextToSize(`Notas: ${opts.notes}`, 174);
+    doc.text(noteLines.slice(0, 2), 18, y + 29);
+  }
+  y += 40;
+
+  const imgSource = opts.localReceiptDataUrl || opts.receiptDataUrl;
+  if (imgSource) {
+    try {
+      const resolvedImg = await resolveImageForPdf(imgSource);
+      if (resolvedImg && resolvedImg.dataUrl) {
+        if (y > 165) { doc.addPage(); y = 20; }
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9.5);
+        doc.setTextColor(15, 23, 42);
+        doc.text('Capture / Comprobante de Pago Móvil Adjunto:', 14, y);
+
+        const maxW = 95;
+        const maxH = 105;
+        const ratio = resolvedImg.w / resolvedImg.h;
+        let drawW = maxW;
+        let drawH = drawW / ratio;
+        if (drawH > maxH) {
+          drawH = maxH;
+          drawW = drawH * ratio;
+        }
+        const fmt = resolvedImg.dataUrl.includes('image/png') ? 'PNG' : 'JPEG';
+        doc.setDrawColor(203, 213, 225);
+        doc.rect(14, y + 3, drawW + 2, drawH + 2);
+        doc.addImage(resolvedImg.dataUrl, fmt, 15, y + 4, drawW, drawH, undefined, 'FAST');
+      }
+    } catch (e) {}
+  }
+
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  doc.text(`Generado automáticamente por ${brand} · WhatsApp Oficial: +${STORE_STATE.config?.whatsappNumber || ''}`, 14, 287);
+
+  if (opts.download !== false) {
+    try { doc.save(fileName); } catch (e) {}
+  }
+
+  let pdfUrl = null;
+  if (opts.uploadToCloud !== false && window.storeCloud && window.storeCloud.isConnected && typeof window.storeCloud.uploadPdfBlobToConfiguredCloud === 'function') {
+    try {
+      const blob = doc.output('blob');
+      pdfUrl = await window.storeCloud.uploadPdfBlobToConfiguredCloud(blob, fileName);
+    } catch (e) {}
+  }
+
+  return { fileName, pdfUrl };
+}
+
+function downloadPaymentReportPdf(reportId) {
+  const r = (STORE_STATE.paymentReports || []).find(x => x.id === reportId);
+  if (!r) return;
+  const linkedJob = (STORE_STATE.activeJobs || []).find(j => j.id === r.jobId || j.code === r.jobCode);
+  generateAndDeliverPdfReport({
+    docType: 'COMPROBANTE DE PAGO / REPORTE',
+    fileName: `Reporte_${r.jobCode || r.id}.pdf`,
+    code: r.jobCode || r.id,
+    pin: linkedJob?.accessPin || '',
+    customerName: r.customerName,
+    customerPhone: linkedJob?.clientPhone || '',
+    planName: r.planName,
+    accountMethod: r.accountMethod,
+    reference: r.reference,
+    items: [{ name: r.serviceName, qty: 1, subtotal: r.totalAmount || r.amountReported }],
+    totalAmount: r.totalAmount || r.amountReported,
+    payNow: r.amountReported,
+    remaining: Math.max(0, Number(r.totalAmount || 0) - Number(r.amountReported || 0)),
+    receiptDataUrl: r.receiptDataUrl || '',
+    notes: `Estado actual: ${r.status}`,
+    uploadToCloud: false,
+    download: true
+  });
+  showToast('PDF del reporte descargado');
 }
 
 async function confirmCheckoutToWhatsApp(e) {
@@ -1679,18 +2013,49 @@ async function confirmCheckoutToWhatsApp(e) {
     showToast(`Pago registrado con código ${jobCode} para confirmación`);
   }
 
+  const pdfResult = await generateAndDeliverPdfReport({
+    docType: 'COMPROBANTE DE PEDIDO',
+    fileName: `Pedido_${jobCode}.pdf`,
+    code: jobCode,
+    pin: accessPin,
+    customerName,
+    planName: planLine,
+    accountMethod: acc ? `${acc.method} (${acc.bank})` : 'Por acordar',
+    reference: reference || 'Sin referencia',
+    items: items.map(i => ({
+      name: i.name,
+      qty: i.qty,
+      detail: formatPurchaseModeLabel(i.purchaseMode, i.purchaseDetail),
+      subtotal: i.price * i.qty
+    })),
+    couponText: coupon ? `${coupon.code} (${formatCouponPublicScopeSummary(coupon)})${discount > 0 ? ` [-${sym}${discount.toFixed(2)}]` : ''}` : '',
+    totalAmount: total,
+    payNow,
+    remaining,
+    receiptDataUrl: receipt ? receipt.dataUrl : '',
+    localReceiptDataUrl: receipt ? (receipt.localDataUrl || receipt.dataUrl) : '',
+    notes: 'Pedido registrado desde Pasarela. Esperando validación del administrador.'
+  });
+
   const msg =
-    `¡Hola! Soy *${customerName}* y confirmo mi pedido (*${jobCode}*) en *${STORE_STATE.config.brandName}*:\n\n` +
-    `*Detalle:*\n${itemLines}\n\n` +
-    (coupon ? `*Código / Cupón:* ${coupon.code} (${coupon.specifications})${discount > 0 ? ` [-${sym}${discount.toFixed(2)}]` : ''}\n` : '') +
-    `*Total:* ${sym}${total.toFixed(2)} (${formatBs(total, usdRate)} a tasa BCV ${usdRate})\n` +
-    `*Modalidad:* ${planLine}\n` +
-    `*Monto a pagar ahora:* ${sym}${payNow.toFixed(2)} (${formatBs(payNow, usdRate)})` +
-    (remaining > 0 ? `\n*Restante pendiente:* ${sym}${remaining.toFixed(2)} (${formatBs(remaining, usdRate)})` : '') +
-    (acc ? `\n*Cuenta destino:* ${acc.method} (${acc.bank})` : '') +
-    (reference ? `\n*Referencia:* ${reference}` : '') +
-    (receipt ? `\n*Comprobante:* Adjunto captura (${receipt.fileName})` : '') +
-    `\n\nMi código de seguimiento es *${jobCode}* (PIN privado: *${accessPin}*). Quedo atento(a) para validar el pago.`;
+    `📋 *NUEVO REPORTE DE PEDIDO — ${STORE_STATE.config.brandName}*\n\n` +
+    `👤 *Cliente:* ${customerName}\n` +
+    `🆔 *Código de Pedido:* ${jobCode}\n` +
+    `🔑 *PIN Privado:* ${accessPin}\n\n` +
+    `🛒 *Artículos:*\n${itemLines}\n\n` +
+    (coupon ? `🎟️ *Cupón Aplicado:* ${coupon.code}${discount > 0 ? ` (-${sym}${discount.toFixed(2)})` : ''}\n\n` : '') +
+    `💳 *Resumen de Pago:*\n` +
+    `• Modalidad: ${planLine}\n` +
+    `• Total: ${sym}${total.toFixed(2)} (${formatBs(total, usdRate)})\n` +
+    `• Pagado ahora: ${sym}${payNow.toFixed(2)} (${formatBs(payNow, usdRate)})\n` +
+    (remaining > 0 ? `• Saldo pendiente: ${sym}${remaining.toFixed(2)} (${formatBs(remaining, usdRate)})\n` : '') +
+    (acc ? `• Cuenta destino: ${acc.method} (${acc.bank})\n` : '') +
+    (reference ? `• Referencia: ${reference}\n` : '') +
+    `\n` +
+    (pdfResult?.pdfUrl
+      ? `📄 *Ver PDF Detallado (con capture):*\n${pdfResult.pdfUrl}\n\n`
+      : `📄 *Comprobante PDF:* ${pdfResult?.fileName || `Pedido_${jobCode}.pdf`} (descargado para adjuntar)\n\n`) +
+    `Quedo atento(a) para la validación de mi pago.`;
 
   window.open(buildWhatsAppUrl(msg, STORE_STATE.config), '_blank', 'noopener');
   renderPasarelaModule();
@@ -1707,7 +2072,12 @@ function handleCustomWhatsAppInquiry(e) {
   const name = document.getElementById('contact-name').value.trim();
   const interest = document.getElementById('contact-interest').value.trim();
   const details = document.getElementById('contact-details').value.trim();
-  const message = `¡Hola! Mi nombre es *${name}*.\nMe interesa: *${interest}*\n${details ? `Detalles: ${details}` : ''}`;
+  const message =
+    `💬 *CONSULTA DESDE LA WEB — ${STORE_STATE.config.brandName}*\n\n` +
+    `👤 *Nombre:* ${name}\n` +
+    `📌 *Interés:* ${interest}\n` +
+    (details ? `\n📝 *Detalles:*\n${details}\n` : '') +
+    `\n¡Quedo atento(a) a su respuesta!`;
   window.open(buildWhatsAppUrl(message, STORE_STATE.config), '_blank', 'noopener');
 }
 
@@ -1731,7 +2101,7 @@ function switchAdminTab(tabName, shouldResetScroll = true) {
   STORE_STATE.adminTab = tabName;
   renderNavigationChrome('admin');
 
-  ['catalogo', 'proyectos', 'trabajos', 'pasarela', 'tienda', 'seguridad'].forEach(t => {
+  ['catalogo', 'proyectos', 'trabajos', 'contratos', 'pasarela', 'tienda', 'seguridad'].forEach(t => {
     const panel = document.getElementById(`admin-panel-${t}`);
     const mobBtn = document.getElementById(`adm-mob-${t}`);
     if (panel) panel.classList.toggle('hidden', t !== tabName);
@@ -1746,6 +2116,13 @@ function switchAdminTab(tabName, shouldResetScroll = true) {
     renderAdminItemPlansCheckboxes();
     renderAdminItemAccountsSelector();
   }
+  if (tabName === 'trabajos') {
+    renderAdminJobsList();
+    renderAdminJobsPeriodReport();
+  }
+  if (tabName === 'contratos') {
+    renderAdminContractsList();
+  }
   if (tabName === 'pasarela') renderAdminReceivablesManager();
   if (tabName === 'tienda') {
     renderAdminNotificationsCenter();
@@ -1754,6 +2131,8 @@ function switchAdminTab(tabName, shouldResetScroll = true) {
   if (tabName === 'seguridad') {
     renderAdminCloudSettings();
     renderAdminTrustedDevices();
+    updateSimulatorUI();
+    renderAdminCloudStorageManager();
   }
   if (shouldResetScroll) resetScrollArea();
   if (window.lucide) window.lucide.createIcons();
@@ -3930,11 +4309,14 @@ function openAbonoModal(jobId) {
   if (window.lucide) window.lucide.createIcons();
 }
 
+let draftAbonoLocalDataUrl = '';
+
 async function handleAbonoReceiptFile(e) {
   const file = e.target.files && e.target.files[0];
   if (!file) return;
   try {
     const compressed = await compressImageFile(file, 900, 0.8);
+    draftAbonoLocalDataUrl = compressed;
     draftAbonoReceiptDataUrl = window.storeCloud
       ? await window.storeCloud.uploadImageToConfiguredCloud(file, compressed)
       : compressed;
@@ -3946,7 +4328,7 @@ async function handleAbonoReceiptFile(e) {
   } catch (err) {}
 }
 
-function submitAbonoReport(e, jobId) {
+async function submitAbonoReport(e, jobId) {
   e.preventDefault();
   const j = STORE_STATE.activeJobs.find(x => x.id === jobId);
   if (!j) return;
@@ -3979,18 +4361,45 @@ function submitAbonoReport(e, jobId) {
     reportId: newAbonoId,
     jobId: j.id,
     jobCode: j.code,
+    accessPin: j.accessPin || '',
     notifiedConfirmed: false
   });
 
   closeItemDetailModal();
-  showToast('Abono registrado para confirmación en Admin');
+  showToast('Abono registrado y PDF descargado para confirmación');
+
+  const pdfResult = await generateAndDeliverPdfReport({
+    docType: 'REPORTE DE ABONO',
+    fileName: `Abono_${j.code}_${Date.now()}.pdf`,
+    code: j.code,
+    pin: j.accessPin || '',
+    customerName: j.clientName,
+    customerPhone: j.clientPhone || '',
+    planName: `Abono (${j.paymentMode || 'Acordado'})`,
+    accountMethod: account,
+    reference,
+    items: [{ name: j.serviceName, qty: 1, subtotal: j.totalAmount || amount }],
+    totalAmount: Number(j.totalAmount || 0),
+    payNow: amount,
+    remaining: Math.max(0, Number(j.totalAmount || 0) - Number(j.paidAmount || 0) - amount),
+    receiptDataUrl: draftAbonoReceiptDataUrl || '',
+    localReceiptDataUrl: draftAbonoLocalDataUrl || draftAbonoReceiptDataUrl || '',
+    notes: 'Abono reportado por el cliente. Esperando confirmación.'
+  });
 
   const msg =
-    `¡Hola! Soy *${j.clientName}* y reporto un abono para mi trabajo *${j.code}* (${j.serviceName}):\n\n` +
-    `*Monto abonado:* ${sym}${amount.toFixed(2)} (${formatBs(amount, usdRate)})\n` +
-    `*Cuenta:* ${account}\n` +
-    `*Referencia:* ${reference}\n\n` +
-    `Quedo atento(a) a la confirmación y liberación.`;
+    `💰 *REPORTE DE ABONO — ${STORE_STATE.config.brandName}*\n\n` +
+    `👤 *Cliente:* ${j.clientName}\n` +
+    `🆔 *Trabajo:* ${j.code}${j.accessPin ? ` (PIN: ${j.accessPin})` : ''}\n` +
+    `🛠️ *Servicio:* ${j.serviceName}\n\n` +
+    `💳 *Detalle del Abono:*\n` +
+    `• Monto abonado: ${sym}${amount.toFixed(2)} (${formatBs(amount, usdRate)})\n` +
+    `• Cuenta: ${account}\n` +
+    `• Referencia: ${reference}\n\n` +
+    (pdfResult?.pdfUrl
+      ? `📄 *Ver PDF del Abono (con capture):*\n${pdfResult.pdfUrl}\n\n`
+      : `📄 *Comprobante PDF:* ${pdfResult?.fileName || 'Abono.pdf'} (descargado para adjuntar)\n\n`) +
+    `Quedo atento(a) a la confirmación.`;
 
   window.open(buildWhatsAppUrl(msg, STORE_STATE.config), '_blank', 'noopener');
   renderPasarelaModule();
@@ -4075,6 +4484,9 @@ function renderSinglePaymentReportCardHtml(r, sym, usdRate) {
             Borrar Capture
           </button>
         ` : ''}
+        <button type="button" onclick="downloadPaymentReportPdf('${r.id}')" title="Descargar reporte detallado en PDF" class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/30 transition">
+          PDF
+        </button>
         ${r.status === 'Pendiente' ? `
           <button type="button" onclick="confirmPaymentReport('${r.id}')" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition">Confirmar Pago</button>
           <button type="button" onclick="rejectPaymentReport('${r.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 transition">Rechazar</button>
@@ -4684,7 +5096,28 @@ async function handleRedeemPublicSpecialCode(e) {
   const clientPhone = phoneInput ? phoneInput.value.trim() : '';
 
   if (!rawCode || !clientName || !clientPhone) {
-    showToast('Por favor completa todos los campos requeridos', 'error');
+    showCouponNoticeModal({
+      title: 'Campos incompletos',
+      subtitle: 'Formulario de canje',
+      tone: 'warning',
+      bodyHtml: '<p>Por favor completa tu código, nombre completo y WhatsApp antes de validar.</p>'
+    });
+    return;
+  }
+
+  const alreadyRedeemed = sessionStorage.getItem('astro_redeemed_code_v1');
+  if (alreadyRedeemed && alreadyRedeemed !== rawCode) {
+    showCouponNoticeModal({
+      title: 'Solo puedes canjear 1 código',
+      subtitle: 'Límite de canje por sesión',
+      tone: 'warning',
+      bodyHtml: `
+        <p>Ya canjeaste el código <strong class="text-white font-mono">${escapeHtml(alreadyRedeemed)}</strong> en esta sesión.</p>
+        <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200">
+          Por seguridad y control de cupos, solo se permite canjear <strong>1 código por cliente/sesión</strong>.
+        </div>
+      `
+    });
     return;
   }
 
@@ -4694,17 +5127,32 @@ async function handleRedeemPublicSpecialCode(e) {
 
   const c = STORE_STATE.coupons.find(x => x.code.toUpperCase() === rawCode);
   if (!c) {
-    showToast(`El código "${rawCode}" no existe o fue escrito incorrectamente`, 'error');
+    showCouponNoticeModal({
+      title: 'Código no encontrado',
+      subtitle: `Código: ${rawCode}`,
+      tone: 'error',
+      bodyHtml: `<p>El código <strong class="text-white font-mono">${escapeHtml(rawCode)}</strong> no existe o fue escrito incorrectamente.</p>`
+    });
     return;
   }
 
   if (c.active === false) {
-    showToast(`El código "${rawCode}" ya fue utilizado o se encuentra inactivo`, 'error');
+    showCouponNoticeModal({
+      title: 'Código inactivo o usado',
+      subtitle: `Código: ${rawCode}`,
+      tone: 'error',
+      bodyHtml: `<p>El código <strong class="text-white font-mono">${escapeHtml(rawCode)}</strong> ya fue utilizado o se encuentra inactivo.</p>`
+    });
     return;
   }
 
   if (c.expires && new Date(c.expires + 'T23:59:59') < new Date()) {
-    showToast(`El código "${rawCode}" venció el ${c.expires}`, 'error');
+    showCouponNoticeModal({
+      title: 'Código vencido',
+      subtitle: `Venció el ${c.expires}`,
+      tone: 'error',
+      bodyHtml: `<p>El código <strong class="text-white font-mono">${escapeHtml(rawCode)}</strong> venció el <strong>${escapeHtml(c.expires)}</strong>.</p>`
+    });
     return;
   }
 
@@ -4714,7 +5162,12 @@ async function handleRedeemPublicSpecialCode(e) {
   if (maxUses !== null && currentUses >= maxUses) {
     c.active = false;
     saveToStorage(STORE_STORAGE_KEYS.COUPONS, STORE_STATE.coupons);
-    showToast(`Este código ya alcanzó su límite de usos y no tiene más cupos disponibles`, 'error');
+    showCouponNoticeModal({
+      title: 'Cupos agotados',
+      subtitle: `Código: ${rawCode}`,
+      tone: 'error',
+      bodyHtml: `<p>El código <strong class="text-white font-mono">${escapeHtml(rawCode)}</strong> ya alcanzó su límite de usos.</p>`
+    });
     return;
   }
 
@@ -4784,12 +5237,60 @@ async function handleRedeemPublicSpecialCode(e) {
 
   c.redemptions.unshift(redemption);
   saveToStorage(STORE_STORAGE_KEYS.COUPONS, STORE_STATE.coupons);
+  sessionStorage.setItem('astro_redeemed_code_v1', c.code);
+
+  const scopeSummary = formatCouponPublicScopeSummary(c);
+  const pdfResult = await generateAndDeliverPdfReport({
+    docType: 'COMPROBANTE DE CANJE DE CÓDIGO',
+    fileName: `Canje_${c.code}_${linkedJob ? linkedJob.code : Date.now()}.pdf`,
+    code: linkedJob ? linkedJob.code : c.code,
+    pin: linkedJob ? linkedJob.accessPin : '',
+    customerName: clientName,
+    customerPhone: clientPhone,
+    planName: isFreeService ? `Beneficio Activo (${c.durationDays || 8} días)` : 'Código Promocional',
+    accountMethod: 'Canje Directo',
+    reference: c.code,
+    items: [{ name: c.specifications || c.code, qty: 1, subtotal: 0 }],
+    couponText: `${c.code} (${scopeSummary})`,
+    totalAmount: 0,
+    payNow: 0,
+    notes: `${c.specifications}${c.scopeType && c.scopeType !== 'all' ? ' | ' + scopeSummary : ''}`
+  });
 
   const waMsg = isFreeService
-    ? `¡Hola Creative Store! Acabo de canjear el código especial *${c.code}* para: *${c.specifications}* (${c.durationDays || 8} días). Mis datos: ${clientName} - Tel: ${clientPhone}. Código de servicio: ${redemption.jobCode || 'N/A'}. ¡Quedo atento para comenzar!`
-    : `¡Hola Creative Store! He validado el código promocional *${c.code}* (${c.specifications}) a nombre de ${clientName} - Tel: ${clientPhone}.`;
+    ? `🎁 *CANJE DE CÓDIGO ESPECIAL — ${STORE_STATE.config.brandName}*\n\n` +
+      `👤 *Titular:* ${clientName}\n` +
+      `📱 *Teléfono:* ${clientPhone}\n` +
+      `🎟️ *Código Canjeado:* ${c.code}\n` +
+      `✨ *Beneficio:* ${c.specifications}\n\n` +
+      `🆔 *Código de Servicio:* ${redemption.jobCode || 'N/A'}\n` +
+      (linkedJob?.accessPin ? `🔑 *PIN Privado:* ${linkedJob.accessPin}\n` : '') +
+      `⏳ *Vigencia:* ${c.durationDays || 8} días\n\n` +
+      (pdfResult?.pdfUrl
+        ? `📄 *Ver PDF del Canje:*\n${pdfResult.pdfUrl}\n\n`
+        : `📄 *Comprobante PDF:* ${pdfResult?.fileName || 'Canje.pdf'} (descargado para adjuntar)\n\n`) +
+      `¡Quedo atento(a) para comenzar!`
+    : `🎟️ *VALIDACIÓN DE CÓDIGO — ${STORE_STATE.config.brandName}*\n\n` +
+      `👤 *Titular:* ${clientName}\n` +
+      `📱 *Teléfono:* ${clientPhone}\n` +
+      `🎟️ *Código:* ${c.code}\n` +
+      `✨ *Detalle:* ${c.specifications}\n\n` +
+      (pdfResult?.pdfUrl
+        ? `📄 *Ver PDF del Canje:*\n${pdfResult.pdfUrl}`
+        : `📄 *Comprobante PDF:* ${pdfResult?.fileName || 'Canje.pdf'} (descargado para adjuntar)`);
 
   const waUrl = buildWhatsAppUrl(waMsg, STORE_STATE.config);
+
+  showCouponNoticeModal({
+    title: `¡Código ${c.code} canjeado!`,
+    subtitle: 'Comprobante PDF descargado en tu dispositivo',
+    tone: 'success',
+    bodyHtml: `
+      <p><strong class="text-white">Beneficio:</strong> <span class="text-indigo-300 font-bold">${escapeHtml(c.specifications)}</span></p>
+      ${c.scopeType && c.scopeType !== 'all' ? `<div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 font-semibold">${escapeHtml(scopeSummary)}</div>` : ''}
+      ${linkedJob ? `<p>Tu código de seguimiento es <strong class="text-sky-300 font-mono">${escapeHtml(linkedJob.code)}</strong> y tu PIN privado es <strong class="text-amber-300 font-mono">${escapeHtml(linkedJob.accessPin)}</strong>.</p>` : ''}
+    `
+  });
 
   if (resultBox) {
     resultBox.classList.remove('hidden');
@@ -5364,6 +5865,7 @@ function refreshUIWithoutDisruptingUser(onlyPaymentCheck = false) {
 }
 
 async function syncAllFromSupabase(showFeedback = false, options = {}) {
+  if (typeof isSimulatorModeEnabled === 'function' && isSimulatorModeEnabled()) return false;
   if (!window.storeCloud || !window.storeCloud.isConnected) return false;
   const map = await window.storeCloud.pullAllFromCloud();
   if (!map) return false;
@@ -5425,6 +5927,9 @@ async function syncAllFromSupabase(showFeedback = false, options = {}) {
   applyKey(STORE_STORAGE_KEYS.PAYMENT_PLANS, v => { if (Array.isArray(v)) STORE_STATE.paymentPlans = v; });
   applyKey(STORE_STORAGE_KEYS.COUPONS, v => { if (Array.isArray(v)) STORE_STATE.coupons = loadCoupons(); });
   applyKey(STORE_STORAGE_KEYS.SPONSORS, v => { if (Array.isArray(v)) STORE_STATE.sponsors = loadSponsors(); });
+  if (isAdminCtx) {
+    applyKey(STORE_STORAGE_KEYS.CONTRACTS, v => { if (Array.isArray(v)) STORE_STATE.contracts = v; });
+  }
 
   // Actualizar vistas SIN resetear scroll ni interrumpir escritura en formularios
   refreshUIWithoutDisruptingUser(Boolean(options.onlyPaymentCheck));
@@ -5524,6 +6029,545 @@ function handleSaveImageCloudCfg(e) {
   const param2 = document.getElementById('cloud-param-2').value.trim();
   _baseSaveToStorage(STORE_STORAGE_KEYS.IMAGE_CLOUD_CFG, { provider, param1, param2 });
   showToast(`Nube de fotografías configurada: ${provider}`);
+}
+
+// ============================================================================
+// MODO SIMULADOR (SANDBOX LOCAL)
+// ============================================================================
+function updateSimulatorUI() {
+  const active = typeof isSimulatorModeEnabled === 'function' && isSimulatorModeEnabled();
+  const admBanner = document.getElementById('admin-simulator-banner');
+  const pubBanner = document.getElementById('public-simulator-banner');
+  const badge = document.getElementById('sim-status-badge');
+  const btn = document.getElementById('sim-toggle-btn');
+
+  if (admBanner) admBanner.classList.toggle('hidden', !active);
+  if (pubBanner) pubBanner.classList.toggle('hidden', !active);
+  if (badge) {
+    badge.textContent = active ? 'Activo (Sandbox Local)' : 'Desactivado';
+    badge.className = active
+      ? 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0'
+      : 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300 shrink-0';
+  }
+  if (btn) {
+    btn.textContent = active ? 'Desactivar Modo Simulador' : 'Activar Modo Simulador';
+    btn.className = active
+      ? 'px-4 py-2 rounded-xl font-bold text-white bg-rose-600 hover:bg-rose-500 text-xs transition'
+      : 'px-4 py-2 rounded-xl font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 text-xs transition';
+  }
+}
+
+function toggleSimulatorMode(forceState = null, wipeSandbox = false) {
+  const currentlyActive = typeof isSimulatorModeEnabled === 'function' && isSimulatorModeEnabled();
+  const nextState = forceState !== null ? Boolean(forceState) : !currentlyActive;
+
+  if (wipeSandbox) {
+    if (typeof clearSimulatorSandbox === 'function') clearSimulatorSandbox();
+    showToast('Datos del simulador eliminados. Volviendo a datos reales.');
+  } else {
+    if (typeof setSimulatorModeEnabled === 'function') setSimulatorModeEnabled(nextState);
+    showToast(nextState ? 'Modo Simulador ACTIVADO (todo queda en local)' : 'Modo Simulador DESACTIVADO');
+  }
+
+  STORE_STATE.config = loadStoreConfig();
+  STORE_STATE.catalog = loadCatalogItems();
+  STORE_STATE.salesCatalogs = loadSalesCatalogs();
+  STORE_STATE.categories = loadCategories();
+  STORE_STATE.projects = loadProjects();
+  STORE_STATE.activeJobs = loadActiveJobs();
+  STORE_STATE.paymentReports = loadPaymentReports();
+  STORE_STATE.coupons = loadCoupons();
+  STORE_STATE.sponsors = loadSponsors();
+  STORE_STATE.paymentAccounts = loadPaymentAccounts();
+  STORE_STATE.paymentPlans = loadPaymentPlans();
+  STORE_STATE.contracts = typeof loadContracts === 'function' ? loadContracts() : [];
+
+  updateSimulatorUI();
+  refreshUIWithoutDisruptingUser(false);
+  if (!nextState && window.storeCloud && window.storeCloud.isConnected) {
+    syncAllFromSupabase(false, { preserveScroll: true, preserveForms: true });
+  }
+}
+
+// ============================================================================
+// REPORTE SEMANAL / MENSUAL DE TRABAJOS Y GANANCIAS + PDF
+// ============================================================================
+function getJobsForReportPeriod(period) {
+  const all = Array.isArray(STORE_STATE.activeJobs) ? STORE_STATE.activeJobs : [];
+  const now = new Date();
+  return all.filter(j => {
+    const rawDate = j.contractDate || j.startDate || j.createdAt;
+    if (!rawDate || period === 'all') return true;
+    const d = new Date(rawDate);
+    if (Number.isNaN(d.getTime())) return true;
+
+    if (period === 'week') {
+      const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      return d >= weekAgo && d <= now;
+    }
+    if (period === 'month') {
+      return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+    }
+    if (period === 'prev_month') {
+      const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      return d.getFullYear() === prev.getFullYear() && d.getMonth() === prev.getMonth();
+    }
+    return true;
+  });
+}
+
+function renderAdminJobsPeriodReport() {
+  const sumEl = document.getElementById('admin-jobs-report-summary');
+  const tableEl = document.getElementById('admin-jobs-report-table');
+  const periodEl = document.getElementById('admin-jobs-report-period');
+  if (!sumEl || !tableEl) return;
+
+  const period = periodEl ? periodEl.value : 'month';
+  const jobs = getJobsForReportPeriod(period);
+  const sym = STORE_STATE.config.currencySymbol || '$';
+  const usdRate = STORE_STATE.bcvRates?.usd || 0;
+
+  const totalEarned = jobs.reduce((s, j) => s + Number(j.paidAmount || 0), 0);
+  const totalBilled = jobs.reduce((s, j) => s + Number(j.totalAmount || 0), 0);
+  const doneCount = jobs.filter(j => j.status === 'Completado').length;
+
+  sumEl.innerHTML = `
+    <div class="p-3.5 rounded-2xl bg-slate-950/90 border border-emerald-500/30">
+      <div class="text-[11px] text-slate-400">Ganado / Cobrado en Período</div>
+      <div class="text-xl font-extrabold text-emerald-400 mt-0.5">${escapeHtml(sym)}${totalEarned.toFixed(2)}</div>
+      <div class="text-[11px] text-slate-400">${formatBs(totalEarned, usdRate)}</div>
+    </div>
+    <div class="p-3.5 rounded-2xl bg-slate-950/90 border border-sky-500/30">
+      <div class="text-[11px] text-slate-400">Total Contratado</div>
+      <div class="text-xl font-extrabold text-sky-400 mt-0.5">${escapeHtml(sym)}${totalBilled.toFixed(2)}</div>
+      <div class="text-[11px] text-slate-400">${formatBs(totalBilled, usdRate)}</div>
+    </div>
+    <div class="p-3.5 rounded-2xl bg-slate-950/90 border border-indigo-500/30">
+      <div class="text-[11px] text-slate-400">Trabajos en Período</div>
+      <div class="text-xl font-extrabold text-white mt-0.5">${jobs.length} <span class="text-xs font-semibold text-emerald-400">(${doneCount} terminados)</span></div>
+    </div>
+  `;
+
+  if (!jobs.length) {
+    tableEl.innerHTML = `<p class="text-xs text-slate-400 py-3 text-center">No hay trabajos registrados en este período.</p>`;
+    return;
+  }
+
+  tableEl.innerHTML = jobs.map(j => `
+    <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="font-mono font-bold text-sky-300">${escapeHtml(j.code)}</span>
+          <span class="font-bold text-white">${escapeHtml(j.clientName)}</span>
+          <span class="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300">${escapeHtml(j.status)}</span>
+        </div>
+        <div class="text-slate-400 truncate mt-0.5">${escapeHtml(j.serviceName || j.serviceTitle)} · Fecha: ${formatJobDate(j.contractDate || j.startDate)}</div>
+      </div>
+      <div class="text-right shrink-0 font-bold text-emerald-400">
+        ${escapeHtml(sym)}${Number(j.paidAmount || 0).toFixed(2)} <span class="text-slate-500 font-normal">/ ${escapeHtml(sym)}${Number(j.totalAmount || 0).toFixed(2)}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+function downloadAdminJobsPeriodPdf() {
+  const periodEl = document.getElementById('admin-jobs-report-period');
+  const period = periodEl ? periodEl.value : 'month';
+  const periodLabel = periodEl ? periodEl.options[periodEl.selectedIndex].text : 'Reporte';
+  const jobs = getJobsForReportPeriod(period);
+  const totalEarned = jobs.reduce((s, j) => s + Number(j.paidAmount || 0), 0);
+  const totalBilled = jobs.reduce((s, j) => s + Number(j.totalAmount || 0), 0);
+
+  generateAndDeliverPdfReport({
+    docType: `REPORTE DE TRABAJOS Y GANANCIAS (${periodLabel})`,
+    fileName: `Reporte_Trabajos_${period}_${new Date().toISOString().slice(0, 10)}.pdf`,
+    code: period.toUpperCase(),
+    customerName: 'Administrador General',
+    planName: periodLabel,
+    accountMethod: `${jobs.length} trabajos registrados`,
+    reference: new Date().toLocaleDateString('es-VE'),
+    items: jobs.map(j => ({
+      name: `${j.code} - ${j.clientName}: ${j.serviceName || j.serviceTitle} (${j.status})`,
+      qty: 1,
+      detail: formatJobDate(j.contractDate || j.startDate),
+      subtotal: Number(j.paidAmount || 0)
+    })),
+    totalAmount: totalBilled,
+    payNow: totalEarned,
+    remaining: Math.max(0, totalBilled - totalEarned),
+    notes: `Período: ${periodLabel} | Trabajos: ${jobs.length}`,
+    uploadToCloud: false,
+    download: true
+  });
+  showToast('Reporte de ganancias descargado en PDF');
+}
+
+// ============================================================================
+// CONTRATOS PRIVADOS + FIRMA TÁCTIL EN PANTALLA + PDF
+// ============================================================================
+function fillDefaultContractTemplate() {
+  const client = document.getElementById('ctr-client')?.value.trim() || '[NOMBRE DEL CLIENTE]';
+  const docId = document.getElementById('ctr-doc')?.value.trim() || '[CÉDULA / RIF]';
+  const title = document.getElementById('ctr-title')?.value.trim() || '[PROYECTO / SERVICIO]';
+  const amount = document.getElementById('ctr-amount')?.value.trim() || '[MONTO Y MODALIDAD]';
+  const brand = STORE_STATE.config?.brandName || 'Creative Store';
+
+  const bodyEl = document.getElementById('ctr-body');
+  if (bodyEl) {
+    bodyEl.value =
+      `CONTRATO DE PRESTACIÓN DE SERVICIOS PROFESIONALES\n\n` +
+      `Entre ${brand} (en adelante "EL PRESTADOR") y ${client}, portador(a) del documento ${docId} (en adelante "EL CLIENTE"), se acuerda lo siguiente:\n\n` +
+      `1. OBJETO: EL PRESTADOR ejecutará el proyecto "${title}" según las especificaciones acordadas.\n` +
+      `2. INVERSIÓN Y FORMA DE PAGO: El valor acordado es de ${amount}.\n` +
+      `3. ENTREGABLES Y PLAZOS: Los avances y entregas finales se coordinarán por los canales oficiales de ${brand}.\n` +
+      `4. CONFORMIDAD: Al estampar su firma digital al pie de este documento, EL CLIENTE manifiesta su total aceptación de los términos aquí descritos.`;
+  }
+}
+
+function handleSaveContract(e) {
+  e.preventDefault();
+  const data = {
+    title: document.getElementById('ctr-title').value.trim(),
+    clientName: document.getElementById('ctr-client').value.trim(),
+    clientDoc: document.getElementById('ctr-doc').value.trim(),
+    clientPhone: document.getElementById('ctr-phone').value.trim(),
+    amountInfo: document.getElementById('ctr-amount').value.trim(),
+    date: document.getElementById('ctr-date').value || new Date().toISOString().slice(0, 10),
+    body: document.getElementById('ctr-body').value.trim()
+  };
+
+  if (STORE_STATE.editingContractId) {
+    const idx = STORE_STATE.contracts.findIndex(c => c.id === STORE_STATE.editingContractId);
+    if (idx !== -1) STORE_STATE.contracts[idx] = { ...STORE_STATE.contracts[idx], ...data };
+  } else {
+    STORE_STATE.contracts.unshift({
+      id: 'ctr-' + Date.now(),
+      ...data,
+      signatureDataUrl: '',
+      signedAt: null,
+      createdAt: new Date().toISOString()
+    });
+  }
+
+  saveToStorage(STORE_STORAGE_KEYS.CONTRACTS, STORE_STATE.contracts);
+  cancelEditContract();
+  renderAdminContractsList();
+  showToast('Contrato privado guardado');
+}
+
+function editContract(id) {
+  const c = STORE_STATE.contracts.find(x => x.id === id);
+  if (!c) return;
+  STORE_STATE.editingContractId = id;
+  document.getElementById('admin-contract-form-title').textContent = 'Editar Contrato Privado';
+  document.getElementById('admin-contract-cancel-edit').classList.remove('hidden');
+  document.getElementById('ctr-title').value = c.title || '';
+  document.getElementById('ctr-client').value = c.clientName || '';
+  document.getElementById('ctr-doc').value = c.clientDoc || '';
+  document.getElementById('ctr-phone').value = c.clientPhone || '';
+  document.getElementById('ctr-amount').value = c.amountInfo || '';
+  document.getElementById('ctr-date').value = c.date || '';
+  document.getElementById('ctr-body').value = c.body || '';
+}
+
+function cancelEditContract() {
+  STORE_STATE.editingContractId = null;
+  document.getElementById('admin-contract-form-title').textContent = 'Contratos Privados (Solo Admin)';
+  document.getElementById('admin-contract-cancel-edit').classList.add('hidden');
+  ['ctr-title', 'ctr-client', 'ctr-doc', 'ctr-phone', 'ctr-amount', 'ctr-date', 'ctr-body'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+}
+
+function deleteContract(id) {
+  STORE_STATE.contracts = STORE_STATE.contracts.filter(c => c.id !== id);
+  saveToStorage(STORE_STORAGE_KEYS.CONTRACTS, STORE_STATE.contracts);
+  renderAdminContractsList();
+  showToast('Contrato eliminado');
+}
+
+function renderAdminContractsList() {
+  const el = document.getElementById('admin-contracts-list');
+  if (!el) return;
+  if (!STORE_STATE.contracts.length) {
+    el.innerHTML = `<p class="text-xs text-slate-400">No hay contratos privados registrados todavía.</p>`;
+    return;
+  }
+
+  el.innerHTML = STORE_STATE.contracts.map(c => {
+    const signed = Boolean(c.signatureDataUrl);
+    return `
+      <div class="p-4 rounded-2xl bg-slate-900/90 border ${signed ? 'border-emerald-500/35' : 'border-slate-800'} space-y-2.5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-extrabold text-white text-sm">${escapeHtml(c.title)}</span>
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${signed ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'}">
+                ${signed ? 'Firmado' : 'Pendiente de firma'}
+              </span>
+            </div>
+            <div class="text-xs text-slate-400 mt-0.5">
+              Cliente: <strong class="text-slate-200">${escapeHtml(c.clientName)}</strong> ${c.clientDoc ? `(${escapeHtml(c.clientDoc)})` : ''} · Fecha: ${escapeHtml(c.date || '')} ${c.amountInfo ? `· ${escapeHtml(c.amountInfo)}` : ''}
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-1.5 shrink-0">
+            <button type="button" onclick="openContractSignatureModal('${c.id}')" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">
+              ${signed ? 'Volver a Firmar' : 'Firmar en Pantalla'}
+            </button>
+            <button type="button" onclick="downloadSignedContractPdf('${c.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold">
+              PDF
+            </button>
+            <button type="button" onclick="editContract('${c.id}')" class="px-2.5 py-1.5 rounded-xl bg-slate-800 text-sky-300 text-xs font-semibold">Editar</button>
+            <button type="button" onclick="deleteContract('${c.id}')" class="px-2.5 py-1.5 rounded-xl bg-rose-500/15 text-rose-300 text-xs font-semibold">Eliminar</button>
+          </div>
+        </div>
+        ${signed ? `<div class="p-2 rounded-xl bg-white/95 inline-block"><img src="${c.signatureDataUrl}" alt="Firma" class="h-12 object-contain" /></div>` : ''}
+      </div>
+    `;
+  }).join('');
+}
+
+let _sigDrawing = false;
+let _sigHasInk = false;
+
+function openContractSignatureModal(contractId) {
+  const c = STORE_STATE.contracts.find(x => x.id === contractId);
+  if (!c) return;
+  STORE_STATE.signingContractId = contractId;
+  _sigHasInk = false;
+
+  document.getElementById('sig-modal-title').textContent = c.title || 'Contrato';
+  document.getElementById('sig-modal-client').textContent = `Cliente: ${c.clientName}${c.clientDoc ? ` (${c.clientDoc})` : ''}`;
+  document.getElementById('sig-modal-preview').textContent = c.body || '';
+  document.getElementById('contract-signature-modal').classList.remove('hidden');
+
+  const canvas = document.getElementById('contract-sig-canvas');
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = Math.max(300, rect.width);
+  canvas.height = Math.max(200, rect.height);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  const getPos = (ev) => {
+    const r = canvas.getBoundingClientRect();
+    const pt = ev.touches ? ev.touches[0] : ev;
+    return { x: pt.clientX - r.left, y: pt.clientY - r.top };
+  };
+
+  canvas.onpointerdown = (ev) => {
+    _sigDrawing = true;
+    _sigHasInk = true;
+    const p = getPos(ev);
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+  };
+  canvas.onpointermove = (ev) => {
+    if (!_sigDrawing) return;
+    const p = getPos(ev);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+  };
+  canvas.onpointerup = () => { _sigDrawing = false; };
+  canvas.onpointerleave = () => { _sigDrawing = false; };
+}
+
+function clearContractSignatureCanvas() {
+  const canvas = document.getElementById('contract-sig-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  _sigHasInk = false;
+}
+
+function closeContractSignatureModal() {
+  document.getElementById('contract-signature-modal').classList.add('hidden');
+  STORE_STATE.signingContractId = null;
+}
+
+function saveContractSignature() {
+  if (!_sigHasInk) {
+    showToast('Por favor realiza la firma en el recuadro blanco', 'error');
+    return;
+  }
+  const canvas = document.getElementById('contract-sig-canvas');
+  const c = STORE_STATE.contracts.find(x => x.id === STORE_STATE.signingContractId);
+  if (!canvas || !c) return;
+
+  c.signatureDataUrl = canvas.toDataURL('image/png');
+  c.signedAt = new Date().toISOString();
+  saveToStorage(STORE_STORAGE_KEYS.CONTRACTS, STORE_STATE.contracts);
+  closeContractSignatureModal();
+  renderAdminContractsList();
+  showToast('Firma estampada en el contrato');
+}
+
+function downloadSignedContractPdf(contractId) {
+  const c = STORE_STATE.contracts.find(x => x.id === contractId);
+  const jspdfLib = window.jspdf && window.jspdf.jsPDF ? window.jspdf.jsPDF : null;
+  if (!c || !jspdfLib) return;
+
+  const doc = new jspdfLib({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const brand = STORE_STATE.config?.brandName || 'Creative Store';
+
+  doc.setFillColor(11, 17, 32);
+  doc.rect(0, 0, 210, 28, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(15);
+  doc.text(brand, 14, 13);
+  doc.setFontSize(10);
+  doc.setTextColor(125, 211, 252);
+  doc.text(c.title || 'CONTRATO PRIVADO', 14, 21);
+
+  doc.setTextColor(15, 23, 42);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.text(`Cliente: ${c.clientName || ''}   |   Doc: ${c.clientDoc || 'N/A'}   |   Tel: ${c.clientPhone || 'N/A'}`, 14, 38);
+  doc.text(`Fecha: ${c.date || ''}   |   Acuerdo: ${c.amountInfo || 'Según cláusulas'}`, 14, 44);
+
+  doc.setDrawColor(203, 213, 225);
+  doc.line(14, 48, 196, 48);
+
+  const lines = doc.splitTextToSize(c.body || '', 182);
+  doc.setFontSize(10);
+  doc.text(lines, 14, 56);
+
+  const sigY = Math.min(235, 65 + lines.length * 5.2);
+  if (c.signatureDataUrl) {
+    try {
+      doc.addImage(c.signatureDataUrl, 'PNG', 14, sigY, 65, 25);
+    } catch (e) {}
+    doc.line(14, sigY + 27, 85, sigY + 27);
+    doc.setFontSize(8.5);
+    doc.text(`Firma del Cliente: ${c.clientName}`, 14, sigY + 32);
+    doc.text(`Firmado digitalmente: ${c.signedAt ? new Date(c.signedAt).toLocaleString('es-VE') : ''}`, 14, sigY + 37);
+  } else {
+    doc.line(14, sigY + 20, 85, sigY + 20);
+    doc.setFontSize(8.5);
+    doc.text('Pendiente de firma del cliente', 14, sigY + 25);
+  }
+
+  doc.save(`Contrato_${(c.clientName || 'Cliente').replace(/\s+/g, '_')}.pdf`);
+  showToast('PDF del contrato descargado');
+}
+
+// ============================================================================
+// GESTOR VISUAL DE ESPACIO EN LA NUBE (SUPABASE + STORAGE)
+// ============================================================================
+function formatBytesLabel(bytes) {
+  const b = Number(bytes || 0);
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+  return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+async function renderAdminCloudStorageManager() {
+  const barsEl = document.getElementById('admin-cloud-space-bars');
+  const filesEl = document.getElementById('admin-supabase-storage-files');
+  if (!barsEl) return;
+
+  const collections = [
+    { label: 'Catálogo', data: STORE_STATE.catalog },
+    { label: 'Trabajos Activos', data: STORE_STATE.activeJobs },
+    { label: 'Reportes y Captures', data: STORE_STATE.paymentReports },
+    { label: 'Proyectos', data: STORE_STATE.projects },
+    { label: 'Contratos', data: STORE_STATE.contracts },
+    { label: 'Cupones y Config', data: { coupons: STORE_STATE.coupons, config: STORE_STATE.config } }
+  ];
+
+  let totalBytes = 0;
+  const rows = collections.map(c => {
+    const bytes = new Blob([JSON.stringify(c.data || [])]).size;
+    totalBytes += bytes;
+    return { ...c, bytes };
+  });
+
+  const limitBytes = 500 * 1024 * 1024; // 500 MB plan gratuito Supabase
+  const totalPct = Math.min(100, (totalBytes / limitBytes) * 100);
+
+  barsEl.innerHTML = `
+    <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
+      <div class="flex justify-between text-xs">
+        <span class="font-bold text-white">Uso Total en Tablas Supabase</span>
+        <span class="font-mono text-sky-300 font-bold">${formatBytesLabel(totalBytes)} / 500 MB (${totalPct.toFixed(3)}%)</span>
+      </div>
+      <div class="w-full h-2.5 rounded-full bg-slate-900 overflow-hidden">
+        <div class="h-full bg-astro-gradient rounded-full" style="width: ${Math.max(2, totalPct)}%"></div>
+      </div>
+    </div>
+    <div class="grid grid-cols-2 gap-2">
+      ${rows.map(r => `
+        <div class="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800/80 flex justify-between items-center text-[11px]">
+          <span class="text-slate-300 truncate">${escapeHtml(r.label)}</span>
+          <span class="font-mono font-bold text-emerald-300 shrink-0">${formatBytesLabel(r.bytes)}</span>
+        </div>
+      `).join('')}
+    </div>
+  `;
+
+  if (filesEl && window.storeCloud && typeof window.storeCloud.listSupabaseStorageFiles === 'function') {
+    const st = await window.storeCloud.listSupabaseStorageFiles();
+    if (!st.enabled) {
+      filesEl.innerHTML = `<p class="text-[11px] text-slate-400">Bucket de Supabase Storage no activado (usando modo local/externo).</p>`;
+    } else if (!st.files.length) {
+      filesEl.innerHTML = `<p class="text-[11px] text-slate-400">El bucket "${escapeHtml(st.bucket)}" está vacío.</p>`;
+    } else {
+      filesEl.innerHTML = `
+        <div class="text-[11px] font-bold text-slate-300 mb-1">Archivos en Storage (${escapeHtml(st.bucket)}):</div>
+        ${st.files.map(f => `
+          <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-950 border border-slate-800 text-[11px]">
+            <span class="text-slate-300 truncate">${escapeHtml(f.path)} (${formatBytesLabel(f.size)})</span>
+            <button type="button" onclick="deleteCloudStorageFileItem('${escapeHtml(f.path)}')" class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold shrink-0">Borrar</button>
+          </div>
+        `).join('')}
+      `;
+    }
+  }
+}
+
+function cleanupOldConfirmedCaptures() {
+  let cleaned = 0;
+  STORE_STATE.paymentReports = (STORE_STATE.paymentReports || []).map(r => {
+    if (r.status === 'Confirmado' && r.receiptDataUrl) {
+      cleaned++;
+      return { ...r, receiptDataUrl: '' };
+    }
+    return r;
+  });
+  saveToStorage(STORE_STORAGE_KEYS.PAYMENT_REPORTS, STORE_STATE.paymentReports);
+  renderAdminPaymentReportsList();
+  renderAdminCloudStorageManager();
+  showToast(`Se liberaron ${cleaned} capture(s) de pagos ya confirmados`);
+}
+
+function cleanupCompletedCancelledJobs() {
+  const before = (STORE_STATE.activeJobs || []).length;
+  STORE_STATE.activeJobs = (STORE_STATE.activeJobs || []).filter(j => j.status !== 'Completado' && j.status !== 'Vencido / Cancelado');
+  const removed = before - STORE_STATE.activeJobs.length;
+  saveToStorage(STORE_STORAGE_KEYS.ACTIVE_JOBS, STORE_STATE.activeJobs);
+  renderAdminJobsList();
+  renderAdminJobsPeriodReport();
+  renderAdminCloudStorageManager();
+  showToast(`Se eliminaron ${removed} trabajo(s) terminados/cancelados`);
+}
+
+async function deleteCloudStorageFileItem(filePath) {
+  if (!window.storeCloud || typeof window.storeCloud.deleteSupabaseStorageFile !== 'function') return;
+  const ok = await window.storeCloud.deleteSupabaseStorageFile(filePath);
+  if (ok) {
+    showToast('Archivo eliminado de Supabase Storage');
+    renderAdminCloudStorageManager();
+  } else {
+    showToast('No se pudo eliminar el archivo', 'error');
+  }
 }
 
 document.addEventListener('DOMContentLoaded', initStore);

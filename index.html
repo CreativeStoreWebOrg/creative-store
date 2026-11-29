@@ -14,6 +14,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body class="min-h-screen lg:h-[100dvh] w-full overflow-x-hidden lg:overflow-hidden flex flex-col selection:bg-sky-500 selection:text-white">
@@ -71,6 +72,10 @@
            VISTA 1: TIENDA DIGITAL (4 MÓDULOS INDEPENDIENTES)
            ==================================================================== -->
       <main id="view-public" class="w-full">
+        <!-- Banner visible solo si el Modo Simulador está encendido -->
+        <div id="public-simulator-banner" class="hidden mb-4 p-3 rounded-2xl bg-amber-500/20 border border-amber-400/50 text-xs text-amber-200 flex items-center justify-between gap-2">
+          <span><strong class="text-amber-300">MODO SIMULADOR ACTIVO:</strong> Estás probando la tienda localmente sin afectar la base de datos en la nube.</span>
+        </div>
 
         <!-- MÓDULO 1: INICIO / DASHBOARD -->
         <section id="pub-panel-inicio" class="space-y-6 animate-fade-in">
@@ -517,6 +522,28 @@
   <div id="item-detail-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-2xl bento-card bg-slate-950 border border-sky-500/30 p-5 sm:p-7 max-h-[90vh] hover-scroll shadow-2xl animate-fade-in">
       <div id="item-detail-modal-body" class="space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- MODAL PERSISTENTE DE NOTIFICACIÓN DE CUPONES Y CÓDIGOS -->
+  <div id="coupon-notice-modal" class="hidden fixed inset-0 z-[70] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bento-card bg-slate-950 border border-sky-500/40 p-5 sm:p-6 shadow-2xl animate-fade-in space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div id="coupon-notice-icon-wrap" class="w-10 h-10 rounded-2xl bg-sky-500/20 border border-sky-500/40 flex items-center justify-center text-sky-300 shrink-0">
+            <i data-lucide="ticket" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 id="coupon-notice-title" class="text-base font-extrabold text-white">Información del Cupón</h3>
+            <p id="coupon-notice-subtitle" class="text-[11px] text-slate-400">Detalle de validación y alcance</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeCouponNoticeModal()" class="text-slate-400 hover:text-white text-xl font-bold leading-none px-1">&times;</button>
+      </div>
+      <div id="coupon-notice-body" class="text-xs text-slate-200 leading-relaxed space-y-2.5"></div>
+      <div id="coupon-notice-actions" class="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-800">
+        <button type="button" onclick="closeCouponNoticeModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white transition">Entendido / Cerrar</button>
+      </div>
     </div>
   </div>
 
