@@ -261,6 +261,10 @@ function initStore() {
 
   // Sincronizar con Supabase al iniciar SIN resetear scroll ni interrumpir escritura
   if (window.storeCloud && window.storeCloud.isConnected) {
+    const supaCfg = typeof loadSupabaseCfg === 'function' ? loadSupabaseCfg() : null;
+    if (supaCfg && window.AndroidAdminBridge && typeof window.AndroidAdminBridge.configureCloudMonitor === 'function') {
+      window.AndroidAdminBridge.configureCloudMonitor(supaCfg.url, supaCfg.anonKey);
+    }
     syncAllFromSupabase(false, { preserveScroll: true, preserveForms: true });
     if (typeof window.storeCloud.subscribeLiveUpdates === 'function') {
       let liveDebounce = null;
@@ -287,14 +291,11 @@ function initStore() {
   });
   window.addEventListener('focus', triggerForegroundSync);
 
-  // Polling ligero cada 6s en vista pública para reflejar cambios del Admin sin refrescar
+  // Polling ligero cada 6s tanto en Web Pública como en Panel Admin (Web y App) para reflejar cambios al instante
   setInterval(() => {
-    if (STORE_STATE.currentView !== 'public') return;
     if (isUserInteractingWithForm()) return;
     if (window.storeCloud && window.storeCloud.isConnected) {
-      const lastPay = loadFromStorage(STORE_STORAGE_KEYS.LAST_CUSTOMER_PAYMENT, null);
-      const onlyPay = Boolean(lastPay && lastPay.reportId && !lastPay.notifiedConfirmed);
-      syncAllFromSupabase(false, { preserveScroll: true, preserveForms: true, onlyPaymentCheck: onlyPay && false });
+      syncAllFromSupabase(false, { preserveScroll: true, preserveForms: true });
     }
   }, 6000);
 
@@ -5994,7 +5995,24 @@ async function syncAllFromSupabase(showFeedback = false, options = {}) {
     applyKey(STORE_STORAGE_KEYS.ACTIVE_JOBS, v => { if (Array.isArray(v)) STORE_STATE.activeJobs = v; });
   }
 
-  applyKey(STORE_STORAGE_KEYS.PAYMENT_REPORTS, v => { if (Array.isArray(v)) STORE_STATE.paymentReports = v; });
+  const prevReportIds = new Set((STORE_STATE.paymentReports || []).map(r => r.id));
+  applyKey(STORE_STORAGE_KEYS.PAYMENT_REPORTS, v => {
+    if (Array.isArray(v)) {
+      STORE_STATE.paymentReports = v;
+      if (isAdminCtx && prevReportIds.size > 0) {
+        const newest = v.find(r => r && r.status === 'Pendiente' && !prevReportIds.has(r.id));
+        if (newest) {
+          showToast(`Nuevo pago reportado: ${newest.customerName} (${newest.jobCode})`);
+          if (window.AndroidAdminBridge && typeof window.AndroidAdminBridge.showNativeNotification === 'function') {
+            window.AndroidAdminBridge.showNativeNotification(
+              `Nuevo pago: ${newest.jobCode}`,
+              `${newest.customerName} reportó $${Number(newest.amountReported || 0).toFixed(2)} (${newest.serviceName})`
+            );
+          }
+        }
+      }
+    }
+  });
   applyKey(STORE_STORAGE_KEYS.PAYMENT_ACCOUNTS, v => { if (Array.isArray(v)) STORE_STATE.paymentAccounts = loadPaymentAccounts(); });
   applyKey(STORE_STORAGE_KEYS.PAYMENT_PLANS, v => { if (Array.isArray(v)) STORE_STATE.paymentPlans = v; });
   applyKey(STORE_STORAGE_KEYS.COUPONS, v => { if (Array.isArray(v)) STORE_STATE.coupons = loadCoupons(); });

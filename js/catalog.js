@@ -298,6 +298,9 @@ class StoreCloudService {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'store_collections' }, () => {
           if (typeof onChangeCallback === 'function') onChangeCallback();
         })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'private_jobs' }, () => {
+          if (typeof onChangeCallback === 'function') onChangeCallback();
+        })
         .subscribe();
       return true;
     } catch (e) {}
