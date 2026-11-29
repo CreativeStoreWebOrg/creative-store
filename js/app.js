@@ -215,12 +215,39 @@ function initStore() {
   setupMobileKeyboardListeners();
 
   // Desbloqueo automático de pedido si viene por enlace directo ?trabajo=TRB-109&pin=4829
+  // o carga de vista previa simulada ?sim=ID
   try {
     const urlParams = new URLSearchParams(window.location.search);
     const paramJob = urlParams.get('trabajo');
     const paramPin = urlParams.get('pin');
     if (paramJob && paramPin && typeof registerMyJobKey === 'function') {
       registerMyJobKey(paramJob, paramPin);
+    }
+    const paramSim = urlParams.get('sim');
+    if (paramSim && typeof setSimulatorModeEnabled === 'function') {
+      setSimulatorModeEnabled(true);
+      if (window.storeCloud && window.storeCloud.isConnected && typeof window.storeCloud.pullSimulatorPreview === 'function') {
+        window.storeCloud.pullSimulatorPreview(paramSim).then(snap => {
+          if (snap && typeof snap === 'object') {
+            Object.entries(snap).forEach(([k, v]) => {
+              localStorage.setItem('sim_' + k, JSON.stringify(v));
+            });
+            STORE_STATE.config = loadStoreConfig();
+            STORE_STATE.catalog = loadCatalogItems();
+            STORE_STATE.salesCatalogs = loadSalesCatalogs();
+            STORE_STATE.categories = loadCategories();
+            STORE_STATE.projects = loadProjects();
+            STORE_STATE.activeJobs = loadActiveJobs();
+            STORE_STATE.paymentAccounts = loadPaymentAccounts();
+            STORE_STATE.paymentPlans = loadPaymentPlans();
+            STORE_STATE.coupons = loadCoupons();
+            STORE_STATE.sponsors = loadSponsors();
+            updateSimulatorUI();
+            refreshUIWithoutDisruptingUser(false);
+            showToast('Vista previa del Modo Simulador cargada');
+          }
+        });
+      }
     }
   } catch (e) {}
 
@@ -6063,6 +6090,13 @@ function toggleSimulatorMode(forceState = null, wipeSandbox = false) {
 
   if (wipeSandbox) {
     if (typeof clearSimulatorSandbox === 'function') clearSimulatorSandbox();
+    const prevSimId = localStorage.getItem('astro_sim_preview_id');
+    if (prevSimId) {
+      localStorage.removeItem('astro_sim_preview_id');
+      if (window.storeCloud && window.storeCloud.isConnected && typeof window.storeCloud.deleteSimulatorPreview === 'function') {
+        window.storeCloud.deleteSimulatorPreview(prevSimId);
+      }
+    }
     showToast('Datos del simulador eliminados. Volviendo a datos reales.');
   } else {
     if (typeof setSimulatorModeEnabled === 'function') setSimulatorModeEnabled(nextState);
@@ -6087,6 +6121,57 @@ function toggleSimulatorMode(forceState = null, wipeSandbox = false) {
   if (!nextState && window.storeCloud && window.storeCloud.isConnected) {
     syncAllFromSupabase(false, { preserveScroll: true, preserveForms: true });
   }
+}
+
+async function openSimulatorPreviewLink() {
+  if (typeof isSimulatorModeEnabled === 'function' && !isSimulatorModeEnabled()) {
+    toggleSimulatorMode(true, false);
+  }
+  if (!window.storeCloud || !window.storeCloud.isConnected || typeof window.storeCloud.pushSimulatorPreview !== 'function') {
+    showToast('Conecta Supabase primero para generar el enlace de simulación hacia el navegador', 'error');
+    return;
+  }
+
+  let simId = localStorage.getItem('astro_sim_preview_id');
+  if (!simId) {
+    simId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    localStorage.setItem('astro_sim_preview_id', simId);
+  }
+
+  const snapshot = {};
+  snapshot[STORE_STORAGE_KEYS.CONFIG] = STORE_STATE.config;
+  snapshot[STORE_STORAGE_KEYS.CATALOG] = STORE_STATE.catalog;
+  snapshot[STORE_STORAGE_KEYS.SALES_CATALOGS] = STORE_STATE.salesCatalogs;
+  snapshot[STORE_STORAGE_KEYS.CATEGORIES] = STORE_STATE.categories;
+  snapshot[STORE_STORAGE_KEYS.PROJECTS] = STORE_STATE.projects;
+  snapshot[STORE_STORAGE_KEYS.ACTIVE_JOBS] = STORE_STATE.activeJobs;
+  snapshot[STORE_STORAGE_KEYS.PAYMENT_ACCOUNTS] = STORE_STATE.paymentAccounts;
+  snapshot[STORE_STORAGE_KEYS.PAYMENT_PLANS] = STORE_STATE.paymentPlans;
+  snapshot[STORE_STORAGE_KEYS.COUPONS] = STORE_STATE.coupons;
+  snapshot[STORE_STORAGE_KEYS.SPONSORS] = STORE_STATE.sponsors;
+
+  showToast('Generando enlace de simulación...');
+  const ok = await window.storeCloud.pushSimulatorPreview(simId, snapshot);
+  if (!ok) {
+    showToast('No se pudo publicar la vista previa temporal', 'error');
+    return;
+  }
+
+  const baseUrl = window.location.origin.startsWith('http')
+    ? `${window.location.origin}/index.html`
+    : 'https://creative-store.mm913346.workers.dev';
+  const simUrl = `${baseUrl}?sim=${encodeURIComponent(simId)}`;
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try { await navigator.clipboard.writeText(simUrl); } catch (e) {}
+  }
+
+  if (window.AndroidAdminBridge && typeof window.AndroidAdminBridge.openExternalUrl === 'function') {
+    window.AndroidAdminBridge.openExternalUrl(simUrl);
+  } else {
+    window.open(simUrl, '_blank', 'noopener');
+  }
+  showToast('Enlace de simulación abierto y copiado al portapapeles');
 }
 
 // ============================================================================

@@ -364,6 +364,44 @@ class StoreCloudService {
     }
   }
 
+  async pushSimulatorPreview(simId, payload) {
+    if (!this.client || !simId) return false;
+    try {
+      const { error } = await this.client
+        .from('store_collections')
+        .upsert({ key: `sim_preview_${simId}`, data: payload, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+      return !error;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async pullSimulatorPreview(simId) {
+    if (!this.client || !simId) return null;
+    try {
+      const { data, error } = await this.client
+        .from('store_collections')
+        .select('data')
+        .eq('key', `sim_preview_${simId}`)
+        .maybeSingle();
+      if (!error && data && data.data) return data.data;
+    } catch (e) {}
+    return null;
+  }
+
+  async deleteSimulatorPreview(simId) {
+    if (!this.client || !simId) return false;
+    try {
+      const { error } = await this.client
+        .from('store_collections')
+        .delete()
+        .eq('key', `sim_preview_${simId}`);
+      return !error;
+    } catch (e) {
+      return false;
+    }
+  }
+
   async pullAllFromCloud(options = {}) {
     if (!this.client) return null;
     try {
