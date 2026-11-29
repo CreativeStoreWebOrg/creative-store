@@ -49,6 +49,8 @@ const STORE_STATE = {
   cart: [],
   checkoutDirectItem: null,
   checkoutReceipt: null,
+  checkoutCustomerName: '',
+  checkoutReference: '',
   selectedPlanId: null,
   selectedAccountId: null,
   isCartOpen: false,
@@ -1421,7 +1423,12 @@ function renderPasarelaModule() {
     const rep = reports.find(r => r.id === lastPay.reportId);
     if (rep && rep.status === 'Pendiente') {
       const sym = STORE_STATE.config.currencySymbol;
-      container.innerHTML = `
+      const existingNameEl = document.getElementById('chk-customer-name');
+  const existingRefEl = document.getElementById('chk-reference');
+  if (existingNameEl) STORE_STATE.checkoutCustomerName = existingNameEl.value;
+  if (existingRefEl) STORE_STATE.checkoutReference = existingRefEl.value;
+
+  container.innerHTML = `
         <div class="lg:col-span-12 bento-card p-8 sm:p-12 text-center flex flex-col items-center justify-center space-y-6 border border-sky-500/30">
           <div class="pt-6 pb-2">
             <div class="uiverse-typewriter" aria-label="Esperando confirmación">
@@ -1464,7 +1471,12 @@ function renderPasarelaModule() {
   const items = getCheckoutItems();
 
   if (!items.length) {
-    container.innerHTML = `
+    const existingNameEl = document.getElementById('chk-customer-name');
+  const existingRefEl = document.getElementById('chk-reference');
+  if (existingNameEl) STORE_STATE.checkoutCustomerName = existingNameEl.value;
+  if (existingRefEl) STORE_STATE.checkoutReference = existingRefEl.value;
+
+  container.innerHTML = `
       <div class="lg:col-span-12 bento-card p-10 text-center space-y-4">
         <div class="w-14 h-14 rounded-2xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400 mx-auto">
           <i data-lucide="wallet" class="w-7 h-7"></i>
@@ -1511,6 +1523,11 @@ function renderPasarelaModule() {
   } else {
     ruleHtml = `<div class="p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-xs text-amber-200">Los artículos en tu carrito tienen modalidades de pago distintas. Paga cada artículo por separado desde el catálogo o consulta por WhatsApp.</div>`;
   }
+
+  const existingNameEl = document.getElementById('chk-customer-name');
+  const existingRefEl = document.getElementById('chk-reference');
+  if (existingNameEl) STORE_STATE.checkoutCustomerName = existingNameEl.value;
+  if (existingRefEl) STORE_STATE.checkoutReference = existingRefEl.value;
 
   container.innerHTML = `
     <!-- Columna Izquierda: Resumen y Plan de Pago -->
@@ -1620,8 +1637,8 @@ function renderPasarelaModule() {
       <form onsubmit="confirmCheckoutToWhatsApp(event)" class="bento-card p-5 space-y-4 border border-emerald-500/30">
         <div class="space-y-2.5">
           <h3 class="text-sm font-extrabold text-white">3. Datos del Cliente</h3>
-          <input id="chk-customer-name" type="text" required placeholder="Tu nombre completo *" class="w-full bg-slate-950 text-white text-sm px-4 py-2.5 rounded-xl border border-slate-700" />
-          <input id="chk-reference" type="text" placeholder="Nro. de referencia / operación (opcional)" class="w-full bg-slate-950 text-white text-sm px-4 py-2.5 rounded-xl border border-slate-700" />
+          <input id="chk-customer-name" type="text" required value="${escapeHtml(STORE_STATE.checkoutCustomerName || '')}" oninput="STORE_STATE.checkoutCustomerName = this.value" placeholder="Tu nombre completo *" class="w-full bg-slate-950 text-white text-sm px-4 py-2.5 rounded-xl border border-slate-700" />
+          <input id="chk-reference" type="text" value="${escapeHtml(STORE_STATE.checkoutReference || '')}" oninput="STORE_STATE.checkoutReference = this.value" placeholder="Nro. de referencia / operación (opcional)" class="w-full bg-slate-950 text-white text-sm px-4 py-2.5 rounded-xl border border-slate-700" />
         </div>
 
         <div class="pt-3 border-t border-slate-800 space-y-2.5">
@@ -2084,6 +2101,9 @@ async function confirmCheckoutToWhatsApp(e) {
       : `📄 *Comprobante PDF:* ${pdfResult?.fileName || `Pedido_${jobCode}.pdf`} (descargado para adjuntar)\n\n`) +
     `Quedo atento(a) para la validación de mi pago.`;
 
+  STORE_STATE.checkoutCustomerName = '';
+  STORE_STATE.checkoutReference = '';
+  STORE_STATE.checkoutReceipt = null;
   window.open(buildWhatsAppUrl(msg, STORE_STATE.config), '_blank', 'noopener');
   renderPasarelaModule();
 }
@@ -2417,7 +2437,12 @@ function renderAdminItemPlansCheckboxes(selectedIds = null) {
     : [STORE_STATE.paymentPlans[0]?.id].filter(Boolean));
 
   if (!STORE_STATE.paymentPlans.length) {
-    container.innerHTML = `<span class="text-xs text-amber-300">Primero crea al menos un tipo de pago en la pestaña Pasarela.</span>`;
+    const existingNameEl = document.getElementById('chk-customer-name');
+  const existingRefEl = document.getElementById('chk-reference');
+  if (existingNameEl) STORE_STATE.checkoutCustomerName = existingNameEl.value;
+  if (existingRefEl) STORE_STATE.checkoutReference = existingRefEl.value;
+
+  container.innerHTML = `<span class="text-xs text-amber-300">Primero crea al menos un tipo de pago en la pestaña Pasarela.</span>`;
     return;
   }
 
@@ -4428,6 +4453,9 @@ async function submitAbonoReport(e, jobId) {
       : `📄 *Comprobante PDF:* ${pdfResult?.fileName || 'Abono.pdf'} (descargado para adjuntar)\n\n`) +
     `Quedo atento(a) a la confirmación.`;
 
+  STORE_STATE.checkoutCustomerName = '';
+  STORE_STATE.checkoutReference = '';
+  STORE_STATE.checkoutReceipt = null;
   window.open(buildWhatsAppUrl(msg, STORE_STATE.config), '_blank', 'noopener');
   renderPasarelaModule();
 }
