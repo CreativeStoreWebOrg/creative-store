@@ -51,6 +51,7 @@ const STORE_STATE = {
   checkoutReceipt: null,
   checkoutCustomerName: '',
   checkoutReference: '',
+  checkoutCustomerPhone: '',
   selectedPlanId: null,
   selectedAccountId: null,
   isCartOpen: false,
@@ -1425,8 +1426,10 @@ function renderPasarelaModule() {
       const sym = STORE_STATE.config.currencySymbol;
       const existingNameEl = document.getElementById('chk-customer-name');
   const existingRefEl = document.getElementById('chk-reference');
+  const existingPhoneEl = document.getElementById('chk-customer-phone');
   if (existingNameEl) STORE_STATE.checkoutCustomerName = existingNameEl.value;
   if (existingRefEl) STORE_STATE.checkoutReference = existingRefEl.value;
+  if (existingPhoneEl) STORE_STATE.checkoutCustomerPhone = existingPhoneEl.value;
 
   container.innerHTML = `
         <div class="lg:col-span-12 bento-card p-8 sm:p-12 text-center flex flex-col items-center justify-center space-y-6 border border-sky-500/30">
@@ -1473,8 +1476,10 @@ function renderPasarelaModule() {
   if (!items.length) {
     const existingNameEl = document.getElementById('chk-customer-name');
   const existingRefEl = document.getElementById('chk-reference');
+  const existingPhoneEl = document.getElementById('chk-customer-phone');
   if (existingNameEl) STORE_STATE.checkoutCustomerName = existingNameEl.value;
   if (existingRefEl) STORE_STATE.checkoutReference = existingRefEl.value;
+  if (existingPhoneEl) STORE_STATE.checkoutCustomerPhone = existingPhoneEl.value;
 
   container.innerHTML = `
       <div class="lg:col-span-12 bento-card p-10 text-center space-y-4">
@@ -1526,8 +1531,10 @@ function renderPasarelaModule() {
 
   const existingNameEl = document.getElementById('chk-customer-name');
   const existingRefEl = document.getElementById('chk-reference');
+  const existingPhoneEl = document.getElementById('chk-customer-phone');
   if (existingNameEl) STORE_STATE.checkoutCustomerName = existingNameEl.value;
   if (existingRefEl) STORE_STATE.checkoutReference = existingRefEl.value;
+  if (existingPhoneEl) STORE_STATE.checkoutCustomerPhone = existingPhoneEl.value;
 
   container.innerHTML = `
     <!-- Columna Izquierda: Resumen y Plan de Pago -->
@@ -1639,6 +1646,7 @@ function renderPasarelaModule() {
           <h3 class="text-sm font-extrabold text-white">3. Datos del Cliente</h3>
           <input id="chk-customer-name" type="text" required value="${escapeHtml(STORE_STATE.checkoutCustomerName || '')}" oninput="STORE_STATE.checkoutCustomerName = this.value" placeholder="Tu nombre completo *" class="w-full bg-slate-950 text-white text-sm px-4 py-2.5 rounded-xl border border-slate-700" />
           <input id="chk-reference" type="text" value="${escapeHtml(STORE_STATE.checkoutReference || '')}" oninput="STORE_STATE.checkoutReference = this.value" placeholder="Nro. de referencia / operación (opcional)" class="w-full bg-slate-950 text-white text-sm px-4 py-2.5 rounded-xl border border-slate-700" />
+          <input id="chk-customer-phone" type="tel" value="${escapeHtml(STORE_STATE.checkoutCustomerPhone || '')}" oninput="STORE_STATE.checkoutCustomerPhone = this.value" placeholder="Tu número telefónico / WhatsApp (para el PDF)" class="w-full bg-slate-950 text-white text-sm px-4 py-2.5 rounded-xl border border-slate-700" />
         </div>
 
         <div class="pt-3 border-t border-slate-800 space-y-2.5">
@@ -1917,7 +1925,7 @@ function downloadPaymentReportPdf(reportId) {
     code: r.jobCode || r.id,
     pin: linkedJob?.accessPin || '',
     customerName: r.customerName,
-    customerPhone: linkedJob?.clientPhone || '',
+    customerPhone: r.customerPhone || linkedJob?.clientPhone || '',
     planName: r.planName,
     accountMethod: r.accountMethod,
     reference: r.reference,
@@ -1958,6 +1966,7 @@ async function confirmCheckoutToWhatsApp(e) {
 
   const customerName = document.getElementById('chk-customer-name').value.trim();
   const reference = document.getElementById('chk-reference').value.trim();
+  const customerPhone = (document.getElementById('chk-customer-phone')?.value || '').trim();
 
   const itemLines = items.map(i => {
     const mLbl = formatPurchaseModeLabel(i.purchaseMode, i.purchaseDetail);
@@ -1988,6 +1997,7 @@ async function confirmCheckoutToWhatsApp(e) {
     code: jobCode,
     accessPin,
     clientName: customerName,
+    clientPhone: customerPhone,
     serviceName: serviceTitle,
     contractDate: todayStr,
     dueDate: dueStr,
@@ -2013,6 +2023,7 @@ async function confirmCheckoutToWhatsApp(e) {
     jobId: newJobId,
     jobCode,
     customerName,
+    customerPhone,
     serviceName: serviceTitle,
     planName: planLine,
     totalAmount: Number(total.toFixed(2)),
@@ -2063,6 +2074,7 @@ async function confirmCheckoutToWhatsApp(e) {
     code: jobCode,
     pin: accessPin,
     customerName,
+    customerPhone,
     planName: planLine,
     accountMethod: acc ? `${acc.method} (${acc.bank})` : 'Por acordar',
     reference: reference || 'Sin referencia',
@@ -2103,6 +2115,7 @@ async function confirmCheckoutToWhatsApp(e) {
 
   STORE_STATE.checkoutCustomerName = '';
   STORE_STATE.checkoutReference = '';
+  STORE_STATE.checkoutCustomerPhone = '';
   STORE_STATE.checkoutReceipt = null;
   window.open(buildWhatsAppUrl(msg, STORE_STATE.config), '_blank', 'noopener');
   renderPasarelaModule();
@@ -2439,8 +2452,10 @@ function renderAdminItemPlansCheckboxes(selectedIds = null) {
   if (!STORE_STATE.paymentPlans.length) {
     const existingNameEl = document.getElementById('chk-customer-name');
   const existingRefEl = document.getElementById('chk-reference');
+  const existingPhoneEl = document.getElementById('chk-customer-phone');
   if (existingNameEl) STORE_STATE.checkoutCustomerName = existingNameEl.value;
   if (existingRefEl) STORE_STATE.checkoutReference = existingRefEl.value;
+  if (existingPhoneEl) STORE_STATE.checkoutCustomerPhone = existingPhoneEl.value;
 
   container.innerHTML = `<span class="text-xs text-amber-300">Primero crea al menos un tipo de pago en la pestaña Pasarela.</span>`;
     return;
@@ -4455,6 +4470,7 @@ async function submitAbonoReport(e, jobId) {
 
   STORE_STATE.checkoutCustomerName = '';
   STORE_STATE.checkoutReference = '';
+  STORE_STATE.checkoutCustomerPhone = '';
   STORE_STATE.checkoutReceipt = null;
   window.open(buildWhatsAppUrl(msg, STORE_STATE.config), '_blank', 'noopener');
   renderPasarelaModule();
@@ -4521,7 +4537,7 @@ function renderSinglePaymentReportCardHtml(r, sym, usdRate) {
             ${dateStr ? `<span class="text-[10px] text-slate-500">${escapeHtml(dateStr)}</span>` : ''}
           </div>
           <div class="text-slate-300 truncate">${escapeHtml(r.serviceName)} · <strong class="text-emerald-400">${escapeHtml(sym)}${Number(r.amountReported).toFixed(2)}</strong> (${formatBs(r.amountReported, usdRate)})</div>
-          <div class="text-slate-400">Cuenta: ${escapeHtml(r.accountMethod)} · Ref: <strong class="text-white select-all">${escapeHtml(r.reference || 'N/A')}</strong></div>
+          <div class="text-slate-400">Cuenta: ${escapeHtml(r.accountMethod)} · Ref: <strong class="text-white select-all">${escapeHtml(r.reference || 'N/A')}</strong>${r.customerPhone ? ` · Tel: <strong class="text-emerald-300 font-mono">${escapeHtml(r.customerPhone)}</strong>` : ''}</div>
         </div>
       </div>
 
@@ -4539,8 +4555,9 @@ function renderSinglePaymentReportCardHtml(r, sym, usdRate) {
             Borrar Capture
           </button>
         ` : ''}
-        <button type="button" onclick="downloadPaymentReportPdf('${r.id}')" title="Descargar reporte detallado en PDF" class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/30 transition">
-          PDF
+        <button type="button" onclick="downloadPaymentReportPdf('${r.id}')" title="Descargar reporte detallado en PDF" class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/30 transition flex items-center gap-1">
+          <i data-lucide="file-down" class="w-3.5 h-3.5"></i>
+          <span>Descargar PDF</span>
         </button>
         ${r.status === 'Pendiente' ? `
           <button type="button" onclick="confirmPaymentReport('${r.id}')" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition">Confirmar Pago</button>
