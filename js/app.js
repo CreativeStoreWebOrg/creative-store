@@ -1646,7 +1646,7 @@ function renderPasarelaModule() {
           <h3 class="text-sm font-extrabold text-white">3. Datos del Cliente</h3>
           <input id="chk-customer-name" type="text" required value="${escapeHtml(STORE_STATE.checkoutCustomerName || '')}" oninput="STORE_STATE.checkoutCustomerName = this.value" placeholder="Tu nombre completo *" class="w-full bg-slate-950 text-white text-sm px-4 py-2.5 rounded-xl border border-slate-700" />
           <input id="chk-reference" type="text" value="${escapeHtml(STORE_STATE.checkoutReference || '')}" oninput="STORE_STATE.checkoutReference = this.value" placeholder="Nro. de referencia / operación (opcional)" class="w-full bg-slate-950 text-white text-sm px-4 py-2.5 rounded-xl border border-slate-700" />
-          <input id="chk-customer-phone" type="tel" value="${escapeHtml(STORE_STATE.checkoutCustomerPhone || '')}" oninput="STORE_STATE.checkoutCustomerPhone = this.value" placeholder="Tu número telefónico / WhatsApp (para el PDF)" class="w-full bg-slate-950 text-white text-sm px-4 py-2.5 rounded-xl border border-slate-700" />
+          <input id="chk-customer-phone" type="tel" value="${escapeHtml(STORE_STATE.checkoutCustomerPhone || '')}" oninput="STORE_STATE.checkoutCustomerPhone = this.value" placeholder="Tu número telefónico / WhatsApp" class="w-full bg-slate-950 text-white text-sm px-4 py-2.5 rounded-xl border border-slate-700" />
         </div>
 
         <div class="pt-3 border-t border-slate-800 space-y-2.5">
