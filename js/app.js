@@ -2082,13 +2082,13 @@ async function confirmCheckoutToWhatsApp(e) {
   });
 
   const msg =
-    `📋 *NUEVO REPORTE DE PEDIDO — ${STORE_STATE.config.brandName}*\n\n` +
-    `👤 *Cliente:* ${customerName}\n` +
-    `🆔 *Código de Pedido:* ${jobCode}\n` +
-    `🔑 *PIN Privado:* ${accessPin}\n\n` +
-    `🛒 *Artículos:*\n${itemLines}\n\n` +
-    (coupon ? `🎟️ *Cupón Aplicado:* ${coupon.code}${discount > 0 ? ` (-${sym}${discount.toFixed(2)})` : ''}\n\n` : '') +
-    `💳 *Resumen de Pago:*\n` +
+    `*NUEVO REPORTE DE PEDIDO — ${STORE_STATE.config.brandName}*\n\n` +
+    `*Cliente:* ${customerName}\n` +
+    `*Código de Pedido:* ${jobCode}\n` +
+    `*PIN Privado:* ${accessPin}\n\n` +
+    `*Artículos:*\n${itemLines}\n\n` +
+    (coupon ? `*Cupón Aplicado:* ${coupon.code}${discount > 0 ? ` (-${sym}${discount.toFixed(2)})` : ''}\n\n` : '') +
+    `*Resumen de Pago:*\n` +
     `• Modalidad: ${planLine}\n` +
     `• Total: ${sym}${total.toFixed(2)} (${formatBs(total, usdRate)})\n` +
     `• Pagado ahora: ${sym}${payNow.toFixed(2)} (${formatBs(payNow, usdRate)})\n` +
@@ -2097,8 +2097,8 @@ async function confirmCheckoutToWhatsApp(e) {
     (reference ? `• Referencia: ${reference}\n` : '') +
     `\n` +
     (pdfResult?.pdfUrl
-      ? `📄 *Ver PDF Detallado (con capture):*\n${pdfResult.pdfUrl}\n\n`
-      : `📄 *Comprobante PDF:* ${pdfResult?.fileName || `Pedido_${jobCode}.pdf`} (descargado para adjuntar)\n\n`) +
+      ? `*Ver PDF Detallado (con capture):*\n${pdfResult.pdfUrl}\n\n`
+      : `*Comprobante PDF:* ${pdfResult?.fileName || `Pedido_${jobCode}.pdf`} (descargado para adjuntar)\n\n`) +
     `Quedo atento(a) para la validación de mi pago.`;
 
   STORE_STATE.checkoutCustomerName = '';
@@ -2120,11 +2120,11 @@ function handleCustomWhatsAppInquiry(e) {
   const interest = document.getElementById('contact-interest').value.trim();
   const details = document.getElementById('contact-details').value.trim();
   const message =
-    `💬 *CONSULTA DESDE LA WEB — ${STORE_STATE.config.brandName}*\n\n` +
-    `👤 *Nombre:* ${name}\n` +
-    `📌 *Interés:* ${interest}\n` +
-    (details ? `\n📝 *Detalles:*\n${details}\n` : '') +
-    `\n¡Quedo atento(a) a su respuesta!`;
+    `*CONSULTA DESDE LA WEB — ${STORE_STATE.config.brandName}*\n\n` +
+    `*Nombre:* ${name}\n` +
+    `*Interés:* ${interest}\n` +
+    (details ? `\n*Detalles:*\n${details}\n` : '') +
+    `\nQuedo atento(a) a su respuesta.`;
   window.open(buildWhatsAppUrl(message, STORE_STATE.config), '_blank', 'noopener');
 }
 
@@ -4440,17 +4440,17 @@ async function submitAbonoReport(e, jobId) {
   });
 
   const msg =
-    `💰 *REPORTE DE ABONO — ${STORE_STATE.config.brandName}*\n\n` +
-    `👤 *Cliente:* ${j.clientName}\n` +
-    `🆔 *Trabajo:* ${j.code}${j.accessPin ? ` (PIN: ${j.accessPin})` : ''}\n` +
-    `🛠️ *Servicio:* ${j.serviceName}\n\n` +
-    `💳 *Detalle del Abono:*\n` +
+    `*REPORTE DE ABONO — ${STORE_STATE.config.brandName}*\n\n` +
+    `*Cliente:* ${j.clientName}\n` +
+    `*Trabajo:* ${j.code}${j.accessPin ? ` (PIN: ${j.accessPin})` : ''}\n` +
+    `*Servicio:* ${j.serviceName}\n\n` +
+    `*Detalle del Abono:*\n` +
     `• Monto abonado: ${sym}${amount.toFixed(2)} (${formatBs(amount, usdRate)})\n` +
     `• Cuenta: ${account}\n` +
     `• Referencia: ${reference}\n\n` +
     (pdfResult?.pdfUrl
-      ? `📄 *Ver PDF del Abono (con capture):*\n${pdfResult.pdfUrl}\n\n`
-      : `📄 *Comprobante PDF:* ${pdfResult?.fileName || 'Abono.pdf'} (descargado para adjuntar)\n\n`) +
+      ? `*Ver PDF del Abono (con capture):*\n${pdfResult.pdfUrl}\n\n`
+      : `*Comprobante PDF:* ${pdfResult?.fileName || 'Abono.pdf'} (descargado para adjuntar)\n\n`) +
     `Quedo atento(a) a la confirmación.`;
 
   STORE_STATE.checkoutCustomerName = '';
@@ -5313,26 +5313,26 @@ async function handleRedeemPublicSpecialCode(e) {
   });
 
   const waMsg = isFreeService
-    ? `🎁 *CANJE DE CÓDIGO ESPECIAL — ${STORE_STATE.config.brandName}*\n\n` +
-      `👤 *Titular:* ${clientName}\n` +
-      `📱 *Teléfono:* ${clientPhone}\n` +
-      `🎟️ *Código Canjeado:* ${c.code}\n` +
-      `✨ *Beneficio:* ${c.specifications}\n\n` +
-      `🆔 *Código de Servicio:* ${redemption.jobCode || 'N/A'}\n` +
-      (linkedJob?.accessPin ? `🔑 *PIN Privado:* ${linkedJob.accessPin}\n` : '') +
-      `⏳ *Vigencia:* ${c.durationDays || 8} días\n\n` +
+    ? `*CANJE DE CÓDIGO ESPECIAL — ${STORE_STATE.config.brandName}*\n\n` +
+      `*Titular:* ${clientName}\n` +
+      `*Teléfono:* ${clientPhone}\n` +
+      `*Código Canjeado:* ${c.code}\n` +
+      `*Beneficio:* ${c.specifications}\n\n` +
+      `*Código de Servicio:* ${redemption.jobCode || 'N/A'}\n` +
+      (linkedJob?.accessPin ? `*PIN Privado:* ${linkedJob.accessPin}\n` : '') +
+      `*Vigencia:* ${c.durationDays || 8} días\n\n` +
       (pdfResult?.pdfUrl
-        ? `📄 *Ver PDF del Canje:*\n${pdfResult.pdfUrl}\n\n`
-        : `📄 *Comprobante PDF:* ${pdfResult?.fileName || 'Canje.pdf'} (descargado para adjuntar)\n\n`) +
-      `¡Quedo atento(a) para comenzar!`
-    : `🎟️ *VALIDACIÓN DE CÓDIGO — ${STORE_STATE.config.brandName}*\n\n` +
-      `👤 *Titular:* ${clientName}\n` +
-      `📱 *Teléfono:* ${clientPhone}\n` +
-      `🎟️ *Código:* ${c.code}\n` +
-      `✨ *Detalle:* ${c.specifications}\n\n` +
+        ? `*Ver PDF del Canje:*\n${pdfResult.pdfUrl}\n\n`
+        : `*Comprobante PDF:* ${pdfResult?.fileName || 'Canje.pdf'} (descargado para adjuntar)\n\n`) +
+      `Quedo atento(a) para comenzar.`
+    : `*VALIDACIÓN DE CÓDIGO — ${STORE_STATE.config.brandName}*\n\n` +
+      `*Titular:* ${clientName}\n` +
+      `*Teléfono:* ${clientPhone}\n` +
+      `*Código:* ${c.code}\n` +
+      `*Detalle:* ${c.specifications}\n\n` +
       (pdfResult?.pdfUrl
-        ? `📄 *Ver PDF del Canje:*\n${pdfResult.pdfUrl}`
-        : `📄 *Comprobante PDF:* ${pdfResult?.fileName || 'Canje.pdf'} (descargado para adjuntar)`);
+        ? `*Ver PDF del Canje:*\n${pdfResult.pdfUrl}`
+        : `*Comprobante PDF:* ${pdfResult?.fileName || 'Canje.pdf'} (descargado para adjuntar)`);
 
   const waUrl = buildWhatsAppUrl(waMsg, STORE_STATE.config);
 
