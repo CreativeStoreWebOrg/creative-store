@@ -438,7 +438,7 @@ function renderNavigationChrome(viewName) {
       { key: 'proyectos', label: 'Proyectos', icon: 'briefcase' },
       { key: 'trabajos', label: 'Trabajos & Asesorías', icon: 'clock' },
       { key: 'canje', label: 'Canjear Código', icon: 'gift' },
-      { key: 'pasarela', label: 'Pasarela', icon: 'wallet' },
+      { key: 'pasarela', label: 'Reportar Pago', icon: 'wallet' },
       { key: 'contacto', label: 'Contacto', icon: 'message-square-heart' }
     ];
 
@@ -505,7 +505,7 @@ function renderNavigationChrome(viewName) {
       { key: 'proyectos', label: 'Proyectos', icon: 'briefcase' },
       { key: 'trabajos', label: 'Trabajos', icon: 'clock' },
       { key: 'contratos', label: 'Contratos', icon: 'file-signature' },
-      { key: 'pasarela', label: 'Pasarela', icon: 'wallet' },
+      { key: 'pasarela', label: 'Comprobantes y Cobros', icon: 'wallet' },
       { key: 'tienda', label: 'Tienda', icon: 'sliders' },
       { key: 'seguridad', label: 'Seguridad', icon: 'shield-check' }
     ];
@@ -540,7 +540,7 @@ function renderNavigationChrome(viewName) {
     const mobAdminTabs = [
       { key: 'catalogo', label: 'Catálogo', icon: 'shopping-bag' },
       { key: 'proyectos', label: 'Proyectos', icon: 'briefcase' },
-      { key: 'pasarela', label: 'Pasarela', icon: 'wallet', center: true },
+      { key: 'pasarela', label: 'Comprobantes y Cobros', icon: 'wallet', center: true },
       { key: 'trabajos', label: 'Trabajos', icon: 'clock' },
       { key: 'tienda', label: 'Tienda', icon: 'sliders' }
     ];
@@ -2007,7 +2007,7 @@ async function confirmCheckoutToWhatsApp(e) {
     paymentMode: planLine,
     totalAmount: Number(total.toFixed(2)),
     paidAmount: 0,
-    notes: 'Pedido registrado desde Pasarela. Esperando confirmación de pago por el administrador.',
+    notes: 'Pedido registrado desde la Tienda. Esperando confirmación de pago por el administrador.',
     deliverables: []
   };
 
@@ -2091,7 +2091,7 @@ async function confirmCheckoutToWhatsApp(e) {
     remaining,
     receiptDataUrl: receipt ? receipt.dataUrl : '',
     localReceiptDataUrl: receipt ? (receipt.localDataUrl || receipt.dataUrl) : '',
-    notes: 'Pedido registrado desde Pasarela. Esperando validación del administrador.'
+    notes: 'Pedido registrado desde la Tienda. Esperando validación del administrador.'
   });
 
   const msg =
@@ -2458,7 +2458,7 @@ function renderAdminItemPlansCheckboxes(selectedIds = null) {
   if (existingRefEl) STORE_STATE.checkoutReference = existingRefEl.value;
   if (existingPhoneEl) STORE_STATE.checkoutCustomerPhone = existingPhoneEl.value;
 
-  container.innerHTML = `<span class="text-xs text-amber-300">Primero crea al menos un tipo de pago en la pestaña Pasarela.</span>`;
+  container.innerHTML = `<span class="text-xs text-amber-300">Primero crea al menos un tipo de pago en Comprobantes y Cobros.</span>`;
     return;
   }
 
@@ -2500,7 +2500,7 @@ function renderAdminItemAccountsSelector(selectedDefaultId = null, selectedAllow
     }).join('');
 
   if (!availableAccounts.length) {
-    allowedContainer.innerHTML = `<span class="text-xs text-amber-300">Registra tus cuentas o Pagos Móviles en la pestaña Pasarela.</span>`;
+    allowedContainer.innerHTML = `<span class="text-xs text-amber-300">Registra tus cuentas o Pagos Móviles en Comprobantes y Cobros.</span>`;
     return;
   }
 
@@ -2806,7 +2806,7 @@ function renderAdminAccountsList() {
   el.innerHTML = STORE_STATE.paymentAccounts.map(a => {
     const vis = a.visibility || (a.active === false ? 'oculta' : 'general');
     const visBadge = vis === 'general'
-      ? { label: 'Pasarela General', cls: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' }
+      ? { label: 'Cobro General', cls: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' }
       : vis === 'exclusiva'
       ? { label: 'Exclusiva (Contratos / Asignados)', cls: 'bg-amber-500/20 text-amber-300 border border-amber-500/30' }
       : { label: 'Oculta / Inactiva', cls: 'bg-slate-800 text-slate-400 border border-slate-700' };
@@ -2822,7 +2822,7 @@ function renderAdminAccountsList() {
           <div class="text-slate-400">${escapeHtml(a.accountInfo)} | ${escapeHtml(a.holder)}${a.instructions ? ` · <span class="italic text-slate-500">${escapeHtml(a.instructions)}</span>` : ''}</div>
         </div>
         <div class="flex gap-2 shrink-0 flex-wrap">
-          <button onclick="toggleAccountActive('${a.id}')" title="Cambiar visibilidad (Pasarela General -> Exclusiva Contratos -> Oculta)" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${visBadge.cls}">Cambiar Visibilidad</button>
+          <button onclick="toggleAccountActive('${a.id}')" title="Cambiar visibilidad (Cobro General -> Exclusiva Contratos -> Oculta)" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${visBadge.cls}">Cambiar Visibilidad</button>
           <button onclick="editPaymentAccount('${a.id}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-sky-300">Editar</button>
           <button onclick="deletePaymentAccount('${a.id}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-rose-500/15 text-rose-300">Eliminar</button>
         </div>
@@ -5457,7 +5457,7 @@ function renderAdminNotificationsCenter() {
     alerts.push({
       type: 'warning',
       title: `💰 ${pendingReports.length} Pago(s) Reportado(s) Pendiente(s)`,
-      message: `Tienes reportes de pago de clientes en espera de verificación en la pestaña Pasarela.`
+      message: `Tienes reportes de pago de clientes en espera de verificación en la pestaña Comprobantes y Cobros.`
     });
   }
 

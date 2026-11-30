@@ -52,7 +52,7 @@
             </div>
             <div>
               <h2 class="text-xl font-extrabold text-white">Panel Administrativo</h2>
-              <p class="text-xs text-slate-400">Control total de catálogo, pasarela y modalidades por producto</p>
+              <p class="text-xs text-slate-400">Control total de catálogo, comprobantes, cobros y modalidades por producto</p>
             </div>
           </div>
 
@@ -88,7 +88,7 @@
             <button id="adm-mob-proyectos" onclick="switchAdminTab('proyectos')" class="px-2 py-2 rounded-xl text-xs font-medium text-slate-300 text-center truncate">Proyectos</button>
             <button id="adm-mob-trabajos" onclick="switchAdminTab('trabajos')" class="px-2 py-2 rounded-xl text-xs font-medium text-slate-300 text-center truncate">Trabajos</button>
             <button id="adm-mob-contratos" onclick="switchAdminTab('contratos')" class="px-2 py-2 rounded-xl text-xs font-medium text-slate-300 text-center truncate">Contratos</button>
-            <button id="adm-mob-pasarela" onclick="switchAdminTab('pasarela')" class="px-2 py-2 rounded-xl text-xs font-medium text-slate-300 text-center truncate">Pasarela</button>
+            <button id="adm-mob-pasarela" onclick="switchAdminTab('pasarela')" class="px-2 py-2 rounded-xl text-xs font-medium text-slate-300 text-center truncate">Cobros</button>
             <button id="adm-mob-tienda" onclick="switchAdminTab('tienda')" class="px-2 py-2 rounded-xl text-xs font-medium text-slate-300 text-center truncate">Tienda</button>
             <button id="adm-mob-seguridad" onclick="switchAdminTab('seguridad')" class="px-2 py-2 rounded-xl text-xs font-medium text-slate-300 text-center truncate">Seguridad</button>
           </div>
@@ -208,7 +208,7 @@
                   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
                       <div class="text-xs font-bold text-emerald-300">Pago Predeterminado y Cuentas Específicas para este Producto / Servicio (ej. Por Contrato)</div>
-                      <p class="text-[11px] text-slate-400">Elige un Pago Móvil o cuenta predeterminada para este ítem y marca qué cuentas quieres que se muestren en la pasarela cuando lo compren (si no marcas ninguna, se mostrarán las cuentas generales de la pasarela).</p>
+                      <p class="text-[11px] text-slate-400">Elige un Pago Móvil o cuenta predeterminada para este ítem y marca qué cuentas quieres que se muestren al reportar el pago cuando lo compren (si no marcas ninguna, se mostrarán las cuentas generales de cobro).</p>
                     </div>
                   </div>
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -557,7 +557,7 @@
               <div class="flex items-center justify-between">
                 <div>
                   <h3 class="text-base font-extrabold text-white">1. ¿A dónde pagarán? (Cuentas / Métodos de Cobro)</h3>
-                  <p class="text-xs text-slate-400">Puedes registrar 10, 40 o más formas de pago (Pago Móvil, Transferencias, Binance, Zelle, Efectivo). Elige cuáles se ven en la pasarela general y cuáles son exclusivas para productos o servicios por contrato.</p>
+                  <p class="text-xs text-slate-400">Puedes registrar 10, 40 o más formas de pago (Pago Móvil, Transferencias, Binance, Zelle, Efectivo). Elige cuáles se ven en la sección general de cobros y cuáles son exclusivas para productos o servicios por contrato.</p>
                 </div>
                 <button id="admin-acc-cancel-edit" onclick="cancelEditAccount()" class="hidden text-xs text-slate-400 hover:text-white">Cancelar</button>
               </div>
@@ -568,7 +568,7 @@
                 <input id="acc-info" type="text" required placeholder="Teléfono / Cuenta / ID *" class="bg-slate-950 text-white text-sm px-3.5 py-2.5 rounded-xl border border-slate-700" />
                 <input id="acc-holder" type="text" required placeholder="Titular / Cédula / RIF *" class="bg-slate-950 text-white text-sm px-3.5 py-2.5 rounded-xl border border-slate-700" />
                 <select id="acc-visibility" class="bg-slate-950 text-white text-sm px-3.5 py-2.5 rounded-xl border border-slate-700">
-                  <option value="general">Visible en Pasarela General</option>
+                  <option value="general">Visible en Cobro General</option>
                   <option value="exclusiva">Exclusiva para Contratos / Productos Asignados</option>
                   <option value="oculta">Oculta / Inactiva</option>
                 </select>
