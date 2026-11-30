@@ -90,6 +90,7 @@
             <button id="adm-mob-contratos" onclick="switchAdminTab('contratos')" class="px-2 py-2 rounded-xl text-xs font-medium text-slate-300 text-center truncate">Contratos</button>
             <button id="adm-mob-pasarela" onclick="switchAdminTab('pasarela')" class="px-2 py-2 rounded-xl text-xs font-medium text-slate-300 text-center truncate">Cobros</button>
             <button id="adm-mob-tienda" onclick="switchAdminTab('tienda')" class="px-2 py-2 rounded-xl text-xs font-medium text-slate-300 text-center truncate">Tienda</button>
+            <button id="adm-mob-portal" onclick="switchAdminTab('portal')" class="px-2 py-2 rounded-xl text-xs font-medium text-indigo-300 text-center truncate">Portal Tasas</button>
             <button id="adm-mob-seguridad" onclick="switchAdminTab('seguridad')" class="px-2 py-2 rounded-xl text-xs font-medium text-slate-300 text-center truncate">Seguridad</button>
           </div>
 
@@ -874,6 +875,78 @@
                     <input type="file" accept=".json" onchange="importStoreBackup(event)" class="hidden" />
                   </label>
                 </div>
+            </div>
+          </div>
+
+          <!-- MÓDULO ADMIN 5: PORTAL WEB ASTRO TASAS (BD INDEPENDIENTE) -->
+          <div id="admin-panel-portal" class="hidden space-y-5 animate-fade-in">
+            <div class="bento-card p-6 border border-indigo-500/35 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-base font-extrabold text-white">Portal Web Astro Tasas (Base de Datos Independiente)</h3>
+                  <p class="text-xs text-slate-400">Administra tu Portal Astro Tasas desde aquí sin mezclar ni unificar las bases de datos.</p>
+                </div>
+                <span id="portal-supa-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300">Desconectado</span>
+              </div>
+              <form onsubmit="handleSavePortalSupabaseCfg(event)" class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                <input id="portal-supa-url" type="url" placeholder="Supabase URL del Portal" class="md:col-span-5 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700 font-mono" />
+                <input id="portal-supa-key" type="text" placeholder="Supabase Anon Key del Portal" class="md:col-span-5 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700 font-mono" />
+                <button type="submit" class="md:col-span-2 py-2.5 px-4 rounded-xl font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 text-xs">Conectar / Sync</button>
+              </form>
+            </div>
+
+            <!-- 1. APK y Comunidad Telegram -->
+            <div class="bento-card p-6 border border-sky-500/30 space-y-4">
+              <h3 class="text-base font-extrabold text-white">1. Configuración APK y Telegram (app_settings)</h3>
+              <form onsubmit="handleSavePortalSettings(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <input id="ptl-app-version" type="text" required placeholder="Versión APK (ej. 2.5.6)" class="bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                <input id="ptl-apk-provider" type="text" placeholder="Proveedor (ej. Google Drive)" class="bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                <input id="ptl-apk-size" type="text" placeholder="Peso (ej. 24.8 MB)" class="bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                <input id="ptl-apk-updated" type="text" placeholder="Fecha (ej. Noviembre 2026)" class="bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                <input id="ptl-apk-url" type="url" required placeholder="Enlace descarga APK *" class="sm:col-span-2 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                <input id="ptl-telegram-url" type="url" placeholder="Enlace Telegram" class="sm:col-span-2 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                <textarea id="ptl-apk-changelog" rows="2" placeholder="Notas de la versión (Changelog)" class="sm:col-span-2 lg:col-span-4 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700"></textarea>
+                <button type="submit" class="sm:col-span-2 lg:col-span-1 py-2.5 px-4 rounded-xl font-bold text-white bg-sky-600 hover:bg-sky-500 text-xs">Guardar APK y Telegram</button>
+              </form>
+            </div>
+
+            <!-- 2. Notificaciones del Portal -->
+            <div class="bento-card p-6 border border-amber-500/30 space-y-4">
+              <h3 class="text-base font-extrabold text-white">2. Notificaciones del Portal (notifications)</h3>
+              <form onsubmit="handleCreatePortalNotif(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                <input id="ptl-notif-title" type="text" required placeholder="Título del aviso *" class="sm:col-span-4 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                <select id="ptl-notif-type" class="sm:col-span-3 bg-slate-950 text-white text-xs px-3 py-2.5 rounded-xl border border-slate-700">
+                  <option value="info">Información</option>
+                  <option value="rate">Tasa BCV / Dólar</option>
+                  <option value="update">Actualización App</option>
+                </select>
+                <input id="ptl-notif-msg" type="text" required placeholder="Mensaje de la notificación *" class="sm:col-span-5 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                <button type="submit" class="sm:col-span-3 py-2.5 px-4 rounded-xl font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 text-xs">Publicar Aviso</button>
+              </form>
+              <div id="portal-admin-notifs-list" class="space-y-2"></div>
+            </div>
+
+            <!-- 3. Blog / Artículos -->
+            <div class="bento-card p-6 border border-emerald-500/30 space-y-4">
+              <div class="flex items-center justify-between">
+                <h3 id="ptl-post-form-title" class="text-base font-extrabold text-white">3. Artículos del Blog (posts)</h3>
+                <button id="ptl-post-cancel-edit" type="button" onclick="cancelEditPortalPost()" class="hidden text-xs text-slate-400 hover:text-white">Cancelar edición</button>
+              </div>
+              <form onsubmit="handleSavePortalPost(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <input id="ptl-post-title" type="text" required placeholder="Título del artículo *" class="sm:col-span-2 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                <input id="ptl-post-category" type="text" value="Novedades" placeholder="Categoría" class="bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                <input id="ptl-post-readtime" type="text" value="3 min" placeholder="Lectura (ej. 3 min)" class="bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                <input id="ptl-post-summary" type="text" required placeholder="Resumen corto *" class="sm:col-span-4 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                <textarea id="ptl-post-content" rows="4" required placeholder="Contenido completo del artículo *" class="sm:col-span-4 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700"></textarea>
+                <button type="submit" class="py-2.5 px-4 rounded-xl font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 text-xs">Guardar Artículo</button>
+              </form>
+              <div id="portal-admin-posts-list" class="space-y-2"></div>
+            </div>
+
+            <!-- 4. Moderación de Comentarios -->
+            <div class="bento-card p-6 border border-rose-500/25 space-y-3">
+              <h3 class="text-base font-extrabold text-white">4. Comentarios y Sugerencias (comments)</h3>
+              <div id="portal-admin-comments-list" class="space-y-2"></div>
             </div>
           </div>
         </section>

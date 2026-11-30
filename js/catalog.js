@@ -17,6 +17,7 @@ const STORE_STORAGE_KEYS = {
   CONTRACTS: 'astro_store_contracts_prod_v1',
   SIMULATOR_MODE: 'astro_store_simulator_mode_v1',
   SUPABASE_CFG: 'astro_store_supabase_cfg_prod_v1',
+  PORTAL_SUPA_CFG: 'astro_portal_supa_cfg_v1',
   IMAGE_CLOUD_CFG: 'astro_store_image_cloud_cfg_prod_v1',
   PAYMENT_ACCOUNTS: 'astro_store_pay_accounts_prod_v1',
   PAYMENT_PLANS: 'astro_store_pay_plans_prod_v1',
@@ -668,3 +669,119 @@ function formatBs(amountUsd, usdRate) {
   const bs = (Number(amountUsd) || 0) * (Number(usdRate) || 0);
   return 'Bs. ' + bs.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
+
+// ============================================================================
+// CLIENTE SUPABASE INDEPENDIENTE PARA PORTAL WEB ASTRO TASAS (SIN UNIFICAR BD)
+// ============================================================================
+const DEFAULT_PORTAL_SUPABASE_CFG = {
+  url: 'https://kxilovoovnbecneyjnkk.supabase.co',
+  anonKey: 'sb_publishable_6hQqAvYT4zaLutnbC5EFZA_EhER44HG'
+};
+
+class PortalTasasCloudService {
+  constructor() {
+    this.client = null;
+    this.isConnected = false;
+    this.initClient();
+  }
+
+  getConfig() {
+    try {
+      const raw = localStorage.getItem(STORE_STORAGE_KEYS.PORTAL_SUPA_CFG);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed.url && parsed.anonKey) return parsed;
+      }
+    } catch (e) {}
+    return { ...DEFAULT_PORTAL_SUPABASE_CFG };
+  }
+
+  saveConfig(url, anonKey) {
+    const cleanUrl = String(url || '').trim().replace(/\/rest\/v1\/?$/, '').replace(/\/$/, '');
+    const cleanKey = String(anonKey || '').trim();
+    localStorage.setItem(STORE_STORAGE_KEYS.PORTAL_SUPA_CFG, JSON.stringify({ url: cleanUrl, anonKey: cleanKey }));
+    return this.initClient();
+  }
+
+  initClient() {
+    const cfg = this.getConfig();
+    if (cfg.url && cfg.anonKey && window.supabase && typeof window.supabase.createClient === 'function') {
+      try {
+        this.client = window.supabase.createClient(cfg.url.trim(), cfg.anonKey.trim());
+        this.isConnected = true;
+        return true;
+      } catch (e) {}
+    }
+    this.client = null;
+    this.isConnected = false;
+    return false;
+  }
+
+  async getSettings() {
+    if (!this.client) return null;
+    const { data, error } = await this.client.from('app_settings').select('*').eq('id', 1).maybeSingle();
+    return !error ? data : null;
+  }
+
+  async saveSettings(settings) {
+    if (!this.client) return false;
+    const { error } = await this.client.from('app_settings').upsert({ id: 1, ...settings, updated_at: new Date().toISOString() });
+    return !error;
+  }
+
+  async getNotifications() {
+    if (!this.client) return [];
+    const { data, error } = await this.client.from('notifications').select('*').order('created_at', { ascending: false });
+    return !error && Array.isArray(data) ? data : [];
+  }
+
+  async createNotification(notif) {
+    if (!this.client) return false;
+    const { error } = await this.client.from('notifications').insert([notif]);
+    return !error;
+  }
+
+  async deleteNotification(id) {
+    if (!this.client) return false;
+    const { error } = await this.client.from('notifications').delete().eq('id', id);
+    return !error;
+  }
+
+  async getPosts() {
+    if (!this.client) return [];
+    const { data, error } = await this.client.from('posts').select('*').order('created_at', { ascending: false });
+    return !error && Array.isArray(data) ? data : [];
+  }
+
+  async createPost(post) {
+    if (!this.client) return false;
+    const { error } = await this.client.from('posts').insert([post]);
+    return !error;
+  }
+
+  async updatePost(id, post) {
+    if (!this.client) return false;
+    const { error } = await this.client.from('posts').update(post).eq('id', id);
+    return !error;
+  }
+
+  async deletePost(id) {
+    if (!this.client) return false;
+    const { error } = await this.client.from('posts').delete().eq('id', id);
+    return !error;
+  }
+
+  async getComments() {
+    if (!this.client) return [];
+    const { data, error } = await this.client.from('comments').select('*').order('created_at', { ascending: false });
+    return !error && Array.isArray(data) ? data : [];
+  }
+
+  async deleteComment(id) {
+    if (!this.client) return false;
+    const { error } = await this.client.from('comments').delete().eq('id', id);
+    return !error;
+  }
+}
+
+window.portalCloud = new PortalTasasCloudService();

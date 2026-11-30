@@ -507,6 +507,7 @@ function renderNavigationChrome(viewName) {
       { key: 'contratos', label: 'Contratos', icon: 'file-signature' },
       { key: 'pasarela', label: 'Comprobantes y Cobros', icon: 'wallet' },
       { key: 'tienda', label: 'Tienda', icon: 'sliders' },
+      { key: 'portal', label: 'Portal Astro Tasas', icon: 'globe' },
       { key: 'seguridad', label: 'Seguridad', icon: 'shield-check' }
     ];
 
@@ -2162,7 +2163,7 @@ function switchAdminTab(tabName, shouldResetScroll = true) {
   STORE_STATE.adminTab = tabName;
   renderNavigationChrome('admin');
 
-  ['catalogo', 'proyectos', 'trabajos', 'contratos', 'pasarela', 'tienda', 'seguridad'].forEach(t => {
+  ['catalogo', 'proyectos', 'trabajos', 'contratos', 'pasarela', 'tienda', 'portal', 'seguridad'].forEach(t => {
     const panel = document.getElementById(`admin-panel-${t}`);
     const mobBtn = document.getElementById(`adm-mob-${t}`);
     if (panel) panel.classList.toggle('hidden', t !== tabName);
@@ -2188,6 +2189,9 @@ function switchAdminTab(tabName, shouldResetScroll = true) {
   if (tabName === 'tienda') {
     renderAdminNotificationsCenter();
     renderAdminCouponsList();
+  }
+  if (tabName === 'portal') {
+    loadPortalAdminPanel();
   }
   if (tabName === 'seguridad') {
     renderAdminCloudSettings();
@@ -6715,6 +6719,197 @@ async function deleteCloudStorageFileItem(filePath) {
     renderAdminCloudStorageManager();
   } else {
     showToast('No se pudo eliminar el archivo', 'error');
+  }
+}
+
+// ============================================================================
+// PANEL UNIFICADO: CONTROL DEL PORTAL WEB ASTRO TASAS (BD INDEPENDIENTE)
+// ============================================================================
+let PORTAL_ADMIN_POSTS_CACHE = [];
+let PORTAL_EDITING_POST_ID = null;
+
+async function loadPortalAdminPanel() {
+  if (!window.portalCloud) return;
+  const cfg = window.portalCloud.getConfig();
+  const urlEl = document.getElementById('portal-supa-url');
+  const keyEl = document.getElementById('portal-supa-key');
+  const badgeEl = document.getElementById('portal-supa-badge');
+  if (urlEl) urlEl.value = cfg.url || '';
+  if (keyEl) keyEl.value = cfg.anonKey || '';
+  if (badgeEl) {
+    badgeEl.textContent = window.portalCloud.isConnected ? 'Conectado (BD Portal)' : 'Desconectado';
+    badgeEl.className = window.portalCloud.isConnected
+      ? 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+      : 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300';
+  }
+  if (!window.portalCloud.isConnected) return;
+
+  const [settings, notifs, posts, comments] = await Promise.all([
+    window.portalCloud.getSettings(),
+    window.portalCloud.getNotifications(),
+    window.portalCloud.getPosts(),
+    window.portalCloud.getComments()
+  ]);
+
+  if (settings) {
+    const setV = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
+    setV('ptl-app-version', settings.app_version);
+    setV('ptl-apk-provider', settings.apk_provider);
+    setV('ptl-apk-size', settings.apk_size);
+    setV('ptl-apk-updated', settings.apk_updated_at);
+    setV('ptl-apk-url', settings.apk_url);
+    setV('ptl-telegram-url', settings.telegram_url);
+    setV('ptl-apk-changelog', settings.apk_changelog);
+  }
+
+  const notifsEl = document.getElementById('portal-admin-notifs-list');
+  if (notifsEl) {
+    notifsEl.innerHTML = notifs.length ? notifs.map(n => `
+      <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 text-xs">
+        <div class="min-w-0">
+          <div class="font-bold text-white">${escapeHtml(n.title)} <span class="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">${escapeHtml(n.type)}</span></div>
+          <div class="text-slate-400 truncate">${escapeHtml(n.message)}</div>
+        </div>
+        <button type="button" onclick="deletePortalNotif(${n.id})" class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 font-bold shrink-0">Eliminar</button>
+      </div>
+    `).join('') : '<p class="text-xs text-slate-400">Sin notificaciones publicadas.</p>';
+  }
+
+  PORTAL_ADMIN_POSTS_CACHE = posts;
+  const postsEl = document.getElementById('portal-admin-posts-list');
+  if (postsEl) {
+    postsEl.innerHTML = posts.length ? posts.map(p => `
+      <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 text-xs">
+        <div class="min-w-0">
+          <div class="font-bold text-white">${escapeHtml(p.title)} <span class="text-[10px] text-emerald-400">(${escapeHtml(p.category)})</span></div>
+          <div class="text-slate-400 truncate">${escapeHtml(p.summary)}</div>
+        </div>
+        <div class="flex gap-1.5 shrink-0">
+          <button type="button" onclick="editPortalPost(${p.id})" class="px-2.5 py-1 rounded-lg bg-slate-800 text-sky-300 font-bold">Editar</button>
+          <button type="button" onclick="deletePortalPost(${p.id})" class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 font-bold">Eliminar</button>
+        </div>
+      </div>
+    `).join('') : '<p class="text-xs text-slate-400">Sin artículos en el blog.</p>';
+  }
+
+  const commentsEl = document.getElementById('portal-admin-comments-list');
+  if (commentsEl) {
+    commentsEl.innerHTML = comments.length ? comments.map(c => `
+      <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 text-xs">
+        <div class="min-w-0">
+          <div class="font-bold text-white">${escapeHtml(c.author_name)} <span class="text-[10px] text-sky-300">(${escapeHtml(c.comment_type)})</span></div>
+          <div class="text-slate-300">${escapeHtml(c.content)}</div>
+        </div>
+        <button type="button" onclick="deletePortalComment(${c.id})" class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 font-bold shrink-0">Eliminar</button>
+      </div>
+    `).join('') : '<p class="text-xs text-slate-400">Sin comentarios de usuarios.</p>';
+  }
+}
+
+async function handleSavePortalSupabaseCfg(e) {
+  e.preventDefault();
+  if (!window.portalCloud) return;
+  const url = document.getElementById('portal-supa-url').value.trim();
+  const key = document.getElementById('portal-supa-key').value.trim();
+  window.portalCloud.saveConfig(url, key);
+  await loadPortalAdminPanel();
+  showToast('Conexión del Portal Astro Tasas actualizada');
+}
+
+async function handleSavePortalSettings(e) {
+  e.preventDefault();
+  if (!window.portalCloud?.isConnected) return;
+  const ok = await window.portalCloud.saveSettings({
+    app_version: document.getElementById('ptl-app-version').value.trim(),
+    apk_provider: document.getElementById('ptl-apk-provider').value.trim(),
+    apk_size: document.getElementById('ptl-apk-size').value.trim(),
+    apk_updated_at: document.getElementById('ptl-apk-updated').value.trim(),
+    apk_url: document.getElementById('ptl-apk-url').value.trim(),
+    telegram_url: document.getElementById('ptl-telegram-url').value.trim(),
+    apk_changelog: document.getElementById('ptl-apk-changelog').value.trim()
+  });
+  showToast(ok ? 'Configuración de Astro Tasas guardada' : 'Error al guardar en Supabase del Portal', ok ? 'success' : 'error');
+}
+
+async function handleCreatePortalNotif(e) {
+  e.preventDefault();
+  if (!window.portalCloud?.isConnected) return;
+  const ok = await window.portalCloud.createNotification({
+    title: document.getElementById('ptl-notif-title').value.trim(),
+    type: document.getElementById('ptl-notif-type').value,
+    message: document.getElementById('ptl-notif-msg').value.trim()
+  });
+  if (ok) {
+    e.target.reset();
+    await loadPortalAdminPanel();
+    showToast('Notificación publicada en el Portal');
+  }
+}
+
+async function deletePortalNotif(id) {
+  if (!window.portalCloud?.isConnected) return;
+  if (await window.portalCloud.deleteNotification(id)) {
+    await loadPortalAdminPanel();
+    showToast('Notificación eliminada');
+  }
+}
+
+async function handleSavePortalPost(e) {
+  e.preventDefault();
+  if (!window.portalCloud?.isConnected) return;
+  const payload = {
+    title: document.getElementById('ptl-post-title').value.trim(),
+    category: document.getElementById('ptl-post-category').value.trim() || 'Novedades',
+    read_time: document.getElementById('ptl-post-readtime').value.trim() || '3 min',
+    summary: document.getElementById('ptl-post-summary').value.trim(),
+    content: document.getElementById('ptl-post-content').value.trim()
+  };
+  const ok = PORTAL_EDITING_POST_ID
+    ? await window.portalCloud.updatePost(PORTAL_EDITING_POST_ID, payload)
+    : await window.portalCloud.createPost(payload);
+  if (ok) {
+    cancelEditPortalPost();
+    await loadPortalAdminPanel();
+    showToast('Artículo guardado en el Portal');
+  }
+}
+
+function editPortalPost(id) {
+  const p = PORTAL_ADMIN_POSTS_CACHE.find(x => x.id === id);
+  if (!p) return;
+  PORTAL_EDITING_POST_ID = id;
+  document.getElementById('ptl-post-form-title').textContent = 'Editando Artículo del Portal';
+  document.getElementById('ptl-post-cancel-edit').classList.remove('hidden');
+  document.getElementById('ptl-post-title').value = p.title || '';
+  document.getElementById('ptl-post-category').value = p.category || '';
+  document.getElementById('ptl-post-readtime').value = p.read_time || '';
+  document.getElementById('ptl-post-summary').value = p.summary || '';
+  document.getElementById('ptl-post-content').value = p.content || '';
+}
+
+function cancelEditPortalPost() {
+  PORTAL_EDITING_POST_ID = null;
+  document.getElementById('ptl-post-form-title').textContent = '3. Artículos del Blog (posts)';
+  document.getElementById('ptl-post-cancel-edit').classList.add('hidden');
+  ['ptl-post-title', 'ptl-post-summary', 'ptl-post-content'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+}
+
+async function deletePortalPost(id) {
+  if (!window.portalCloud?.isConnected) return;
+  if (await window.portalCloud.deletePost(id)) {
+    await loadPortalAdminPanel();
+    showToast('Artículo eliminado del Portal');
+  }
+}
+
+async function deletePortalComment(id) {
+  if (!window.portalCloud?.isConnected) return;
+  if (await window.portalCloud.deleteComment(id)) {
+    await loadPortalAdminPanel();
+    showToast('Comentario eliminado del Portal');
   }
 }
 
