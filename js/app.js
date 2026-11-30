@@ -1751,6 +1751,18 @@ async function resolveImageForPdf(src) {
   });
 }
 
+function saveJsPdfDocument(doc, fileName) {
+  if (!doc) return;
+  if (window.AndroidAdminBridge && typeof window.AndroidAdminBridge.savePdfToDownloads === 'function') {
+    try {
+      const dataUri = doc.output('datauristring');
+      window.AndroidAdminBridge.savePdfToDownloads(dataUri, fileName);
+      return;
+    } catch (e) {}
+  }
+  try { doc.save(fileName); } catch (e) {}
+}
+
 async function generateAndDeliverPdfReport(opts = {}) {
   const jspdfLib = window.jspdf && window.jspdf.jsPDF ? window.jspdf.jsPDF : null;
   if (!jspdfLib) return { fileName: null, pdfUrl: null };
@@ -1903,7 +1915,7 @@ async function generateAndDeliverPdfReport(opts = {}) {
   doc.text(`Generado automáticamente por ${brand} · WhatsApp Oficial: +${STORE_STATE.config?.whatsappNumber || ''}`, 14, 287);
 
   if (opts.download !== false) {
-    try { doc.save(fileName); } catch (e) {}
+    saveJsPdfDocument(doc, fileName);
   }
 
   let pdfUrl = null;
@@ -6607,7 +6619,7 @@ function downloadSignedContractPdf(contractId) {
     doc.text('Pendiente de firma del cliente', 14, sigY + 25);
   }
 
-  doc.save(`Contrato_${(c.clientName || 'Cliente').replace(/\s+/g, '_')}.pdf`);
+  saveJsPdfDocument(doc, `Contrato_${(c.clientName || 'Cliente').replace(/\s+/g, '_')}.pdf`);
   showToast('PDF del contrato descargado');
 }
 
