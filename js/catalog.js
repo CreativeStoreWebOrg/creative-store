@@ -782,6 +782,55 @@ class PortalTasasCloudService {
     const { error } = await this.client.from('comments').delete().eq('id', id);
     return !error;
   }
+
+  async getApkMirrors() {
+    if (!this.client) return [];
+    try {
+      const { data, error } = await this.client.from('app_settings').select('apk_url').eq('id', 2).maybeSingle();
+      if (!error && data && data.apk_url) {
+        const parsed = JSON.parse(data.apk_url);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return [];
+  }
+
+  async saveApkMirrors(mirrorsList) {
+    if (!this.client) return false;
+    const { error } = await this.client.from('app_settings').upsert({
+      id: 2,
+      app_version: '2.5.6',
+      apk_provider: 'MIRRORS_CONFIG',
+      apk_url: JSON.stringify(Array.isArray(mirrorsList) ? mirrorsList : []),
+      apk_size: 'Multi-cloud',
+      apk_updated_at: 'Actualizado',
+      apk_changelog: 'Lista dinámica de nubes de descarga',
+      telegram_url: 'https://t.me/+A6xwBk-NT_Y1NGRh',
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'id' });
+    return !error;
+  }
+
+  async getVerifiedInstallsStats() {
+    if (!this.client) return { totalCount: 0, androidAppCount: 0, webVerifiedCount: 0, recentDevices: [] };
+    try {
+      const { data, error } = await this.client
+        .from('app_settings')
+        .select('id, app_version, apk_provider, apk_url, apk_size, updated_at')
+        .gt('id', 1)
+        .in('apk_provider', ['ANDROID_VERIFIED_INSTALL', 'VERIFIED_DEVICE_DOWNLOAD'])
+        .order('updated_at', { ascending: false });
+      if (!error && Array.isArray(data)) {
+        return {
+          totalCount: data.length,
+          androidAppCount: data.filter(r => r.apk_provider === 'ANDROID_VERIFIED_INSTALL').length,
+          webVerifiedCount: data.filter(r => r.apk_provider === 'VERIFIED_DEVICE_DOWNLOAD').length,
+          recentDevices: data.slice(0, 15)
+        };
+      }
+    } catch (e) {}
+    return { totalCount: 0, androidAppCount: 0, webVerifiedCount: 0, recentDevices: [] };
+  }
 }
 
 window.portalCloud = new PortalTasasCloudService();

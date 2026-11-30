@@ -878,58 +878,123 @@
             </div>
           </div>
 
-          <!-- MÓDULO ADMIN 5: PORTAL WEB ASTRO TASAS (BD INDEPENDIENTE) -->
+          <!-- MÓDULO ADMIN 5: PORTAL WEB ASTRO TASAS (PARIDAD COMPLETA CON BD INDEPENDIENTE) -->
           <div id="admin-panel-portal" class="hidden space-y-5 animate-fade-in">
-            <div class="bento-card p-6 border border-indigo-500/35 space-y-4">
+            <!-- Encabezado y Sub-pestañas -->
+            <div class="bento-card p-5 border border-indigo-500/35 space-y-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 class="text-base font-extrabold text-white">Portal Web Astro Tasas (Base de Datos Independiente)</h3>
-                  <p class="text-xs text-slate-400">Administra tu Portal Astro Tasas desde aquí sin mezclar ni unificar las bases de datos.</p>
+                  <h3 class="text-base font-extrabold text-white">Portal Web Astro Tasas (Panel Completo)</h3>
+                  <p class="text-xs text-slate-400">Administra APK, Multinube, Auditoría, Notificaciones, Blog y Comentarios con su base de datos independiente.</p>
                 </div>
                 <span id="portal-supa-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300">Desconectado</span>
               </div>
-              <form onsubmit="handleSavePortalSupabaseCfg(event)" class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
-                <input id="portal-supa-url" type="url" placeholder="Supabase URL del Portal" class="md:col-span-5 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700 font-mono" />
-                <input id="portal-supa-key" type="text" placeholder="Supabase Anon Key del Portal" class="md:col-span-5 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700 font-mono" />
-                <button type="submit" class="md:col-span-2 py-2.5 px-4 rounded-xl font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 text-xs">Conectar / Sync</button>
-              </form>
+
+              <div class="flex flex-wrap gap-1.5 bg-slate-950/90 p-1.5 rounded-2xl border border-slate-800">
+                <button type="button" id="ptl-subbtn-apk" onclick="switchPortalAdminSubTab('apk')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-600 text-white transition">APK, Nubes y Auditoría</button>
+                <button type="button" id="ptl-subbtn-notifs" onclick="switchPortalAdminSubTab('notifs')" class="px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white transition">Notificaciones y Avisos</button>
+                <button type="button" id="ptl-subbtn-blog" onclick="switchPortalAdminSubTab('blog')" class="px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white transition">Artículos del Blog</button>
+                <button type="button" id="ptl-subbtn-comments" onclick="switchPortalAdminSubTab('comments')" class="px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white transition">Comentarios (<span id="ptl-comments-total-badge">0</span>)</button>
+                <button type="button" id="ptl-subbtn-db" onclick="switchPortalAdminSubTab('db')" class="px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white transition">Conexión BD</button>
+              </div>
             </div>
 
-            <!-- 1. APK y Comunidad Telegram -->
-            <div class="bento-card p-6 border border-sky-500/30 space-y-4">
-              <h3 class="text-base font-extrabold text-white">1. Configuración APK y Telegram (app_settings)</h3>
-              <form onsubmit="handleSavePortalSettings(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <input id="ptl-app-version" type="text" required placeholder="Versión APK (ej. 2.5.6)" class="bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
-                <input id="ptl-apk-provider" type="text" placeholder="Proveedor (ej. Google Drive)" class="bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
-                <input id="ptl-apk-size" type="text" placeholder="Peso (ej. 24.8 MB)" class="bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
-                <input id="ptl-apk-updated" type="text" placeholder="Fecha (ej. Noviembre 2026)" class="bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
-                <input id="ptl-apk-url" type="url" required placeholder="Enlace descarga APK *" class="sm:col-span-2 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
-                <input id="ptl-telegram-url" type="url" placeholder="Enlace Telegram" class="sm:col-span-2 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
-                <textarea id="ptl-apk-changelog" rows="2" placeholder="Notas de la versión (Changelog)" class="sm:col-span-2 lg:col-span-4 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700"></textarea>
-                <button type="submit" class="sm:col-span-2 lg:col-span-1 py-2.5 px-4 rounded-xl font-bold text-white bg-sky-600 hover:bg-sky-500 text-xs">Guardar APK y Telegram</button>
-              </form>
+            <!-- SUB-PANEL A: APK, TELEGRAM, MULTINUBE Y AUDITORÍA -->
+            <div id="ptl-subpanel-apk" class="space-y-5">
+              <div class="bento-card p-6 border border-sky-500/30 space-y-4">
+                <h3 class="text-base font-extrabold text-white">Enlace Externo del APK y Comunidad de Telegram</h3>
+                <form onsubmit="handleSavePortalSettings(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <input id="ptl-app-version" type="text" required placeholder="Versión APK (ej. 2.5.6)" class="bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                  <input id="ptl-apk-provider" type="text" placeholder="Nube / Servidor (ej. Google Drive)" class="bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                  <input id="ptl-apk-size" type="text" placeholder="Tamaño (ej. 24.8 MB)" class="bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                  <input id="ptl-apk-updated" type="text" placeholder="Fecha (ej. Noviembre 2026)" class="bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                  <input id="ptl-apk-url" type="url" required placeholder="URL Externa de Descarga del APK *" class="sm:col-span-2 bg-slate-950 text-sky-300 font-mono text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                  <input id="ptl-telegram-url" type="url" placeholder="Enlace de Invitación Telegram" class="sm:col-span-2 bg-slate-950 text-sky-300 font-mono text-xs px-3.5 py-2.5 rounded-xl border border-sky-500/40" />
+                  <textarea id="ptl-apk-changelog" rows="2" placeholder="Notas de la Versión (Changelog)" class="sm:col-span-2 lg:col-span-4 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700"></textarea>
+                  <button type="submit" class="sm:col-span-2 lg:col-span-1 py-2.5 px-4 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-500 text-xs">Guardar APK y Telegram</button>
+                </form>
+              </div>
+
+              <!-- Servidores y Nubes Externas (Multinube Dinámica con Colores) -->
+              <div class="bento-card p-6 border border-indigo-500/30 space-y-4">
+                <div>
+                  <h3 class="text-base font-extrabold text-white">Servidores y Nubes Externas de Descarga (Multinube)</h3>
+                  <p class="text-xs text-slate-400">Agrega todos los enlaces de descarga que quieras (Drive, Mega, Mediafire) y personaliza el color de cada botón.</p>
+                </div>
+                <div id="ptl-admin-mirrors-list" class="space-y-2"></div>
+                <form onsubmit="handleSavePortalMirror(event)" class="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
+                  <div class="flex items-center justify-between">
+                    <h4 id="ptl-mirror-form-title" class="text-xs font-bold text-sky-400 uppercase">Agregar Nuevo Servidor de Descarga</h4>
+                    <button type="button" id="ptl-mirror-cancel-btn" onclick="cancelEditPortalMirror()" class="hidden text-xs text-slate-400 hover:text-white">Cancelar</button>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <input id="ptl-mirror-name" type="text" required placeholder="Nombre (ej. Google Drive) *" class="bg-slate-900 text-white text-xs px-3 py-2.5 rounded-xl border border-slate-700" />
+                    <input id="ptl-mirror-badge" type="text" placeholder="Etiqueta (ej. Oficial, Rápido)" class="bg-slate-900 text-white text-xs px-3 py-2.5 rounded-xl border border-slate-700" />
+                    <input id="ptl-mirror-url" type="url" required placeholder="URL de Descarga *" class="bg-slate-900 text-sky-300 font-mono text-xs px-3 py-2.5 rounded-xl border border-slate-700" />
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2 text-xs">
+                    <span class="text-slate-400 font-semibold">Color:</span>
+                    <select id="ptl-mirror-color" class="bg-slate-900 text-white text-xs px-3 py-2 rounded-xl border border-slate-700">
+                      <option value="sky">Azul / Celeste</option>
+                      <option value="emerald">Verde</option>
+                      <option value="rose">Rojo / Magenta</option>
+                      <option value="violet">Morado</option>
+                      <option value="amber">Naranja / Oro</option>
+                      <option value="custom">Personalizado</option>
+                    </select>
+                    <input id="ptl-mirror-color-custom" type="color" value="#0088cc" class="w-8 h-8 rounded-lg border border-slate-700 bg-transparent cursor-pointer" />
+                    <button type="submit" id="ptl-mirror-submit-btn" class="ml-auto px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs">Agregar Servidor</button>
+                  </div>
+                </form>
+              </div>
+
+              <!-- Auditoría de Instalaciones y Descargas Reales Verificadas -->
+              <div class="bento-card p-6 border border-emerald-500/30 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 class="text-base font-extrabold text-white">Auditoría de Usuarios con Descarga / Instalación Verificada</h3>
+                    <p class="text-xs text-slate-400">Dispositivos únicos registrados en Supabase (no suma clics repetidos).</p>
+                  </div>
+                  <button type="button" onclick="loadPortalAdminPanel()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-bold">Actualizar Conteo</button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div class="p-4 rounded-2xl bg-slate-950/90 border border-emerald-500/30">
+                    <div class="text-[11px] text-slate-400">Total Usuarios Verificados</div>
+                    <div id="ptl-verified-total" class="text-2xl font-extrabold text-emerald-400 mt-1">0</div>
+                  </div>
+                  <div class="p-4 rounded-2xl bg-slate-950/90 border border-sky-500/30">
+                    <div class="text-[11px] text-slate-400">Ping desde App Android</div>
+                    <div id="ptl-verified-android" class="text-2xl font-extrabold text-sky-400 mt-1">0</div>
+                  </div>
+                  <div class="p-4 rounded-2xl bg-slate-950/90 border border-indigo-500/30">
+                    <div class="text-[11px] text-slate-400">Descargas Web Verificadas</div>
+                    <div id="ptl-verified-web" class="text-2xl font-extrabold text-indigo-300 mt-1">0</div>
+                  </div>
+                </div>
+                <div id="ptl-verified-devices-list" class="space-y-2 max-h-48 overflow-y-auto hover-scroll"></div>
+              </div>
             </div>
 
-            <!-- 2. Notificaciones del Portal -->
-            <div class="bento-card p-6 border border-amber-500/30 space-y-4">
-              <h3 class="text-base font-extrabold text-white">2. Notificaciones del Portal (notifications)</h3>
+            <!-- SUB-PANEL B: NOTIFICACIONES Y AVISOS -->
+            <div id="ptl-subpanel-notifs" class="hidden bento-card p-6 border border-amber-500/30 space-y-4">
+              <h3 class="text-base font-extrabold text-white">Notificaciones y Avisos del Portal</h3>
               <form onsubmit="handleCreatePortalNotif(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                 <input id="ptl-notif-title" type="text" required placeholder="Título del aviso *" class="sm:col-span-4 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
                 <select id="ptl-notif-type" class="sm:col-span-3 bg-slate-950 text-white text-xs px-3 py-2.5 rounded-xl border border-slate-700">
-                  <option value="info">Información</option>
-                  <option value="rate">Tasa BCV / Dólar</option>
-                  <option value="update">Actualización App</option>
+                  <option value="update">Actualización APK</option>
+                  <option value="rate">Alerta de Tasa</option>
+                  <option value="info">Comunicado / Comunidad</option>
                 </select>
                 <input id="ptl-notif-msg" type="text" required placeholder="Mensaje de la notificación *" class="sm:col-span-5 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
-                <button type="submit" class="sm:col-span-3 py-2.5 px-4 rounded-xl font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 text-xs">Publicar Aviso</button>
+                <button type="submit" class="sm:col-span-3 py-2.5 px-4 rounded-xl font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 text-xs">Publicar Notificación</button>
               </form>
               <div id="portal-admin-notifs-list" class="space-y-2"></div>
             </div>
 
-            <!-- 3. Blog / Artículos -->
-            <div class="bento-card p-6 border border-emerald-500/30 space-y-4">
+            <!-- SUB-PANEL C: BLOG / ARTÍCULOS -->
+            <div id="ptl-subpanel-blog" class="hidden bento-card p-6 border border-emerald-500/30 space-y-4">
               <div class="flex items-center justify-between">
-                <h3 id="ptl-post-form-title" class="text-base font-extrabold text-white">3. Artículos del Blog (posts)</h3>
+                <h3 id="ptl-post-form-title" class="text-base font-extrabold text-white">Publicar y Gestionar Artículos del Blog</h3>
                 <button id="ptl-post-cancel-edit" type="button" onclick="cancelEditPortalPost()" class="hidden text-xs text-slate-400 hover:text-white">Cancelar edición</button>
               </div>
               <form onsubmit="handleSavePortalPost(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3">
@@ -943,10 +1008,21 @@
               <div id="portal-admin-posts-list" class="space-y-2"></div>
             </div>
 
-            <!-- 4. Moderación de Comentarios -->
-            <div class="bento-card p-6 border border-rose-500/25 space-y-3">
-              <h3 class="text-base font-extrabold text-white">4. Comentarios y Sugerencias (comments)</h3>
+            <!-- SUB-PANEL D: MODERACIÓN DE COMENTARIOS -->
+            <div id="ptl-subpanel-comments" class="hidden bento-card p-6 border border-rose-500/25 space-y-3">
+              <h3 class="text-base font-extrabold text-white">Moderación de Comentarios y Sugerencias</h3>
               <div id="portal-admin-comments-list" class="space-y-2"></div>
+            </div>
+
+            <!-- SUB-PANEL E: CONEXIÓN SUPABASE INDEPENDIENTE -->
+            <div id="ptl-subpanel-db" class="hidden bento-card p-6 border border-emerald-500/30 space-y-4">
+              <h3 class="text-base font-extrabold text-white">Conexión Supabase Independiente (Astro Tasas)</h3>
+              <p class="text-xs text-slate-400">Esta conexión es exclusiva para tu Portal Web Astro Tasas y no afecta la base de datos de Creative Store.</p>
+              <form onsubmit="handleSavePortalSupabaseCfg(event)" class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                <input id="portal-supa-url" type="url" placeholder="Supabase URL del Portal" class="md:col-span-5 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700 font-mono" />
+                <input id="portal-supa-key" type="text" placeholder="Supabase Anon Key del Portal" class="md:col-span-5 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700 font-mono" />
+                <button type="submit" class="md:col-span-2 py-2.5 px-4 rounded-xl font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 text-xs">Conectar / Sync</button>
+              </form>
             </div>
           </div>
         </section>

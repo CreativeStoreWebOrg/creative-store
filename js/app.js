@@ -6739,9 +6739,27 @@ async function deleteCloudStorageFileItem(filePath) {
 // ============================================================================
 let PORTAL_ADMIN_POSTS_CACHE = [];
 let PORTAL_EDITING_POST_ID = null;
+let PORTAL_ADMIN_MIRRORS_CACHE = [];
+let PORTAL_EDITING_MIRROR_ID = null;
+let PORTAL_ADMIN_SUBTAB = 'apk';
+
+function switchPortalAdminSubTab(sub) {
+  PORTAL_ADMIN_SUBTAB = sub || 'apk';
+  ['apk', 'notifs', 'blog', 'comments', 'db'].forEach(k => {
+    const panel = document.getElementById(`ptl-subpanel-${k}`);
+    const btn = document.getElementById(`ptl-subbtn-${k}`);
+    if (panel) panel.classList.toggle('hidden', k !== PORTAL_ADMIN_SUBTAB);
+    if (btn) {
+      btn.className = k === PORTAL_ADMIN_SUBTAB
+        ? 'px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-600 text-white transition'
+        : 'px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white transition';
+    }
+  });
+}
 
 async function loadPortalAdminPanel() {
   if (!window.portalCloud) return;
+  switchPortalAdminSubTab(PORTAL_ADMIN_SUBTAB);
   const cfg = window.portalCloud.getConfig();
   const urlEl = document.getElementById('portal-supa-url');
   const keyEl = document.getElementById('portal-supa-key');
@@ -6756,11 +6774,13 @@ async function loadPortalAdminPanel() {
   }
   if (!window.portalCloud.isConnected) return;
 
-  const [settings, notifs, posts, comments] = await Promise.all([
+  const [settings, notifs, posts, comments, mirrors, stats] = await Promise.all([
     window.portalCloud.getSettings(),
     window.portalCloud.getNotifications(),
     window.portalCloud.getPosts(),
-    window.portalCloud.getComments()
+    window.portalCloud.getComments(),
+    typeof window.portalCloud.getApkMirrors === 'function' ? window.portalCloud.getApkMirrors() : [],
+    typeof window.portalCloud.getVerifiedInstallsStats === 'function' ? window.portalCloud.getVerifiedInstallsStats() : null
   ]);
 
   if (settings) {
@@ -6772,6 +6792,30 @@ async function loadPortalAdminPanel() {
     setV('ptl-apk-url', settings.apk_url);
     setV('ptl-telegram-url', settings.telegram_url);
     setV('ptl-apk-changelog', settings.apk_changelog);
+  }
+
+  PORTAL_ADMIN_MIRRORS_CACHE = Array.isArray(mirrors) ? mirrors : [];
+  renderPortalAdminMirrorsList();
+
+  if (stats) {
+    const tEl = document.getElementById('ptl-verified-total');
+    const aEl = document.getElementById('ptl-verified-android');
+    const wEl = document.getElementById('ptl-verified-web');
+    const dEl = document.getElementById('ptl-verified-devices-list');
+    if (tEl) tEl.textContent = stats.totalCount || 0;
+    if (aEl) aEl.textContent = stats.androidAppCount || 0;
+    if (wEl) wEl.textContent = stats.webVerifiedCount || 0;
+    if (dEl) {
+      dEl.innerHTML = (stats.recentDevices || []).length ? stats.recentDevices.map(d => `
+        <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between text-[11px]">
+          <div>
+            <span class="font-bold text-white">${escapeHtml(d.apk_provider === 'ANDROID_VERIFIED_INSTALL' ? 'App Android' : 'Web Verificada')}</span>
+            <span class="text-slate-400"> · v${escapeHtml(d.app_version || '')}</span>
+          </div>
+          <span class="text-slate-500">${d.updated_at ? new Date(d.updated_at).toLocaleDateString() : ''}</span>
+        </div>
+      `).join('') : '<p class="text-xs text-slate-400">Aún no hay dispositivos verificados registrados.</p>';
+    }
   }
 
   const notifsEl = document.getElementById('portal-admin-notifs-list');
@@ -6804,18 +6848,99 @@ async function loadPortalAdminPanel() {
     `).join('') : '<p class="text-xs text-slate-400">Sin artículos en el blog.</p>';
   }
 
+  const totalBadge = document.getElementById('ptl-comments-total-badge');
+  if (totalBadge) totalBadge.textContent = comments.length;
   const commentsEl = document.getElementById('portal-admin-comments-list');
   if (commentsEl) {
-    commentsEl.innerHTML = comments.length ? comments.map(c => `
-      <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 text-xs">
-        <div class="min-w-0">
-          <div class="font-bold text-white">${escapeHtml(c.author_name)} <span class="text-[10px] text-sky-300">(${escapeHtml(c.comment_type)})</span></div>
-          <div class="text-slate-300">${escapeHtml(c.content)}</div>
+    commentsEl.innerHTML = comments.length ? comments.map(c => {
+      const avg = c.rating_count ? (Number(c.rating_sum || 5) / Number(c.rating_count || 1)).toFixed(1) : '5.0';
+      return `
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 text-xs">
+          <div class="min-w-0">
+            <div class="font-bold text-white">${escapeHtml(c.author_name)} <span class="text-[10px] text-sky-300">(${escapeHtml(c.comment_type)})</span> · <span class="text-amber-300">★ ${avg}</span></div>
+            <div class="text-slate-300">${escapeHtml(c.content)}</div>
+          </div>
+          <button type="button" onclick="deletePortalComment(${c.id})" class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 font-bold shrink-0">Eliminar</button>
         </div>
-        <button type="button" onclick="deletePortalComment(${c.id})" class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 font-bold shrink-0">Eliminar</button>
-      </div>
-    `).join('') : '<p class="text-xs text-slate-400">Sin comentarios de usuarios.</p>';
+      `;
+    }).join('') : '<p class="text-xs text-slate-400">Sin comentarios de usuarios.</p>';
   }
+}
+
+function renderPortalAdminMirrorsList() {
+  const el = document.getElementById('ptl-admin-mirrors-list');
+  if (!el) return;
+  if (!PORTAL_ADMIN_MIRRORS_CACHE.length) {
+    el.innerHTML = '<p class="text-xs text-slate-400">No hay servidores multinube configurados.</p>';
+    return;
+  }
+  el.innerHTML = PORTAL_ADMIN_MIRRORS_CACHE.map(m => `
+    <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 text-xs">
+      <div class="min-w-0">
+        <div class="font-bold text-white">${escapeHtml(m.name)} ${m.badge ? `<span class="text-[10px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-300">${escapeHtml(m.badge)}</span>` : ''}</div>
+        <div class="text-slate-400 font-mono truncate">${escapeHtml(m.url)}</div>
+      </div>
+      <div class="flex gap-1.5 shrink-0">
+        <button type="button" onclick="editPortalMirror('${escapeHtml(m.id)}')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-sky-300 font-bold">Editar</button>
+        <button type="button" onclick="deletePortalMirror('${escapeHtml(m.id)}')" class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 font-bold">Eliminar</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function handleSavePortalMirror(e) {
+  e.preventDefault();
+  if (!window.portalCloud?.isConnected) return;
+  const colorSel = document.getElementById('ptl-mirror-color').value;
+  const customHex = document.getElementById('ptl-mirror-color-custom').value;
+  const color = colorSel === 'custom' ? customHex : colorSel;
+  const item = {
+    id: PORTAL_EDITING_MIRROR_ID || ('mir-' + Date.now()),
+    name: document.getElementById('ptl-mirror-name').value.trim(),
+    badge: document.getElementById('ptl-mirror-badge').value.trim(),
+    url: document.getElementById('ptl-mirror-url').value.trim(),
+    color
+  };
+  if (PORTAL_EDITING_MIRROR_ID) {
+    PORTAL_ADMIN_MIRRORS_CACHE = PORTAL_ADMIN_MIRRORS_CACHE.map(m => m.id === PORTAL_EDITING_MIRROR_ID ? item : m);
+  } else {
+    PORTAL_ADMIN_MIRRORS_CACHE.push(item);
+  }
+  await window.portalCloud.saveApkMirrors(PORTAL_ADMIN_MIRRORS_CACHE);
+  cancelEditPortalMirror();
+  renderPortalAdminMirrorsList();
+  showToast('Servidor multinube guardado en Astro Tasas');
+}
+
+function editPortalMirror(id) {
+  const m = PORTAL_ADMIN_MIRRORS_CACHE.find(x => x.id === id);
+  if (!m) return;
+  PORTAL_EDITING_MIRROR_ID = id;
+  document.getElementById('ptl-mirror-form-title').textContent = 'Editando Servidor de Descarga';
+  document.getElementById('ptl-mirror-cancel-btn').classList.remove('hidden');
+  document.getElementById('ptl-mirror-submit-btn').textContent = 'Actualizar Servidor';
+  document.getElementById('ptl-mirror-name').value = m.name || '';
+  document.getElementById('ptl-mirror-badge').value = m.badge || '';
+  document.getElementById('ptl-mirror-url').value = m.url || '';
+}
+
+function cancelEditPortalMirror() {
+  PORTAL_EDITING_MIRROR_ID = null;
+  document.getElementById('ptl-mirror-form-title').textContent = 'Agregar Nuevo Servidor de Descarga';
+  document.getElementById('ptl-mirror-cancel-btn').classList.add('hidden');
+  document.getElementById('ptl-mirror-submit-btn').textContent = 'Agregar Servidor';
+  ['ptl-mirror-name', 'ptl-mirror-badge', 'ptl-mirror-url'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+}
+
+async function deletePortalMirror(id) {
+  if (!window.portalCloud?.isConnected) return;
+  PORTAL_ADMIN_MIRRORS_CACHE = PORTAL_ADMIN_MIRRORS_CACHE.filter(m => m.id !== id);
+  await window.portalCloud.saveApkMirrors(PORTAL_ADMIN_MIRRORS_CACHE);
+  renderPortalAdminMirrorsList();
+  showToast('Servidor eliminado');
 }
 
 async function handleSavePortalSupabaseCfg(e) {
