@@ -6757,13 +6757,24 @@ function switchPortalAdminSubTab(sub) {
   });
 }
 
+function openPortalPublicWeb() {
+  const url = (localStorage.getItem('astro_portal_public_url_v1') || 'https://astrotasas.netlify.app').trim();
+  if (window.AndroidAdminBridge && typeof window.AndroidAdminBridge.openExternalUrl === 'function') {
+    window.AndroidAdminBridge.openExternalUrl(url);
+  } else {
+    window.open(url, '_blank', 'noopener');
+  }
+}
+
 async function loadPortalAdminPanel() {
   if (!window.portalCloud) return;
   switchPortalAdminSubTab(PORTAL_ADMIN_SUBTAB);
   const cfg = window.portalCloud.getConfig();
+  const pubUrlEl = document.getElementById('portal-public-url');
   const urlEl = document.getElementById('portal-supa-url');
   const keyEl = document.getElementById('portal-supa-key');
   const badgeEl = document.getElementById('portal-supa-badge');
+  if (pubUrlEl) pubUrlEl.value = localStorage.getItem('astro_portal_public_url_v1') || 'https://astrotasas.netlify.app';
   if (urlEl) urlEl.value = cfg.url || '';
   if (keyEl) keyEl.value = cfg.anonKey || '';
   if (badgeEl) {
@@ -6801,20 +6812,45 @@ async function loadPortalAdminPanel() {
     const tEl = document.getElementById('ptl-verified-total');
     const aEl = document.getElementById('ptl-verified-android');
     const wEl = document.getElementById('ptl-verified-web');
+    const bEl = document.getElementById('ptl-verified-brands-summary');
     const dEl = document.getElementById('ptl-verified-devices-list');
     if (tEl) tEl.textContent = stats.totalCount || 0;
     if (aEl) aEl.textContent = stats.androidAppCount || 0;
     if (wEl) wEl.textContent = stats.webVerifiedCount || 0;
+
+    const devices = stats.recentDevices || [];
+    if (bEl) {
+      const brandMap = {};
+      devices.forEach(d => {
+        const raw = String(d.apk_size || '').trim();
+        const brand = raw ? raw.split(/\s+/)[0] : (d.apk_provider === 'ANDROID_VERIFIED_INSTALL' ? 'Android' : 'Web');
+        brandMap[brand] = (brandMap[brand] || 0) + 1;
+      });
+      const entries = Object.entries(brandMap);
+      bEl.innerHTML = entries.length ? entries.map(([br, cnt]) => `
+        <span class="px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-700 text-[11px] font-bold text-sky-300">
+          ${escapeHtml(br)}: <span class="text-white">${cnt}</span>
+        </span>
+      `).join('') : '';
+    }
+
     if (dEl) {
-      dEl.innerHTML = (stats.recentDevices || []).length ? stats.recentDevices.map(d => `
-        <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between text-[11px]">
-          <div>
-            <span class="font-bold text-white">${escapeHtml(d.apk_provider === 'ANDROID_VERIFIED_INSTALL' ? 'App Android' : 'Web Verificada')}</span>
-            <span class="text-slate-400"> · v${escapeHtml(d.app_version || '')}</span>
+      dEl.innerHTML = devices.length ? devices.map(d => {
+        const isApp = d.apk_provider === 'ANDROID_VERIFIED_INSTALL';
+        const modelLabel = (d.apk_size && d.apk_size !== 'Multi-cloud') ? d.apk_size : (isApp ? 'Teléfono Android' : 'Navegador Web');
+        return `
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 text-xs">
+            <div class="min-w-0">
+              <div class="font-extrabold text-white truncate">${escapeHtml(modelLabel)}</div>
+              <div class="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
+                <span class="px-2 py-0.5 rounded font-bold text-[10px] ${isApp ? 'bg-sky-500/20 text-sky-300' : 'bg-indigo-500/20 text-indigo-300'}">${isApp ? 'App Android' : 'Web Verificada'}</span>
+                <span>v${escapeHtml(d.app_version || '')}</span>
+              </div>
+            </div>
+            <span class="text-[11px] text-slate-500 shrink-0">${d.updated_at ? new Date(d.updated_at).toLocaleDateString() : ''}</span>
           </div>
-          <span class="text-slate-500">${d.updated_at ? new Date(d.updated_at).toLocaleDateString() : ''}</span>
-        </div>
-      `).join('') : '<p class="text-xs text-slate-400">Aún no hay dispositivos verificados registrados.</p>';
+        `;
+      }).join('') : '<p class="text-xs text-slate-400">Aún no hay dispositivos verificados registrados.</p>';
     }
   }
 
@@ -6946,11 +6982,13 @@ async function deletePortalMirror(id) {
 async function handleSavePortalSupabaseCfg(e) {
   e.preventDefault();
   if (!window.portalCloud) return;
+  const pubUrl = (document.getElementById('portal-public-url')?.value || '').trim();
+  if (pubUrl) localStorage.setItem('astro_portal_public_url_v1', pubUrl);
   const url = document.getElementById('portal-supa-url').value.trim();
   const key = document.getElementById('portal-supa-key').value.trim();
   window.portalCloud.saveConfig(url, key);
   await loadPortalAdminPanel();
-  showToast('Conexión del Portal Astro Tasas actualizada');
+  showToast('Conexión y URL del Portal Astro Tasas actualizadas');
 }
 
 async function handleSavePortalSettings(e) {

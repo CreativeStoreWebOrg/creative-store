@@ -887,7 +887,13 @@
                   <h3 class="text-base font-extrabold text-white">Portal Web Astro Tasas (Panel Completo)</h3>
                   <p class="text-xs text-slate-400">Administra APK, Multinube, Auditoría, Notificaciones, Blog y Comentarios con su base de datos independiente.</p>
                 </div>
-                <span id="portal-supa-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300">Desconectado</span>
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="openPortalPublicWeb()" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-1.5 transition">
+                    <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                    <span>Ver Portal en Vivo</span>
+                  </button>
+                  <span id="portal-supa-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300">Desconectado</span>
+                </div>
               </div>
 
               <div class="flex flex-wrap gap-1.5 bg-slate-950/90 p-1.5 rounded-2xl border border-slate-800">
@@ -971,7 +977,8 @@
                     <div id="ptl-verified-web" class="text-2xl font-extrabold text-indigo-300 mt-1">0</div>
                   </div>
                 </div>
-                <div id="ptl-verified-devices-list" class="space-y-2 max-h-48 overflow-y-auto hover-scroll"></div>
+                <div id="ptl-verified-brands-summary" class="flex flex-wrap gap-2"></div>
+                <div id="ptl-verified-devices-list" class="space-y-2 max-h-56 overflow-y-auto hover-scroll"></div>
               </div>
             </div>
 
@@ -1019,6 +1026,7 @@
               <h3 class="text-base font-extrabold text-white">Conexión Supabase Independiente (Astro Tasas)</h3>
               <p class="text-xs text-slate-400">Esta conexión es exclusiva para tu Portal Web Astro Tasas y no afecta la base de datos de Creative Store.</p>
               <form onsubmit="handleSavePortalSupabaseCfg(event)" class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                <input id="portal-public-url" type="url" placeholder="URL Pública del Portal (ej. https://astrotasas.netlify.app)" class="md:col-span-12 bg-slate-950 text-sky-300 text-xs px-3.5 py-2.5 rounded-xl border border-slate-700 font-mono" />
                 <input id="portal-supa-url" type="url" placeholder="Supabase URL del Portal" class="md:col-span-5 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700 font-mono" />
                 <input id="portal-supa-key" type="text" placeholder="Supabase Anon Key del Portal" class="md:col-span-5 bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700 font-mono" />
                 <button type="submit" class="md:col-span-2 py-2.5 px-4 rounded-xl font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 text-xs">Conectar / Sync</button>
