@@ -6809,21 +6809,20 @@ async function loadPortalAdminPanel() {
   renderPortalAdminMirrorsList();
 
   if (stats) {
-    const tEl = document.getElementById('ptl-verified-total');
     const aEl = document.getElementById('ptl-verified-android');
     const wEl = document.getElementById('ptl-verified-web');
     const bEl = document.getElementById('ptl-verified-brands-summary');
     const dEl = document.getElementById('ptl-verified-devices-list');
-    if (tEl) tEl.textContent = stats.totalCount || 0;
     if (aEl) aEl.textContent = stats.androidAppCount || 0;
     if (wEl) wEl.textContent = stats.webVerifiedCount || 0;
 
-    const devices = stats.recentDevices || [];
+    // Mostrar únicamente los teléfonos reales con la App Android instalada y su marca/modelo
+    const installedPhones = (stats.recentDevices || []).filter(d => d.apk_provider === 'ANDROID_VERIFIED_INSTALL');
     if (bEl) {
       const brandMap = {};
-      devices.forEach(d => {
+      installedPhones.forEach(d => {
         const raw = String(d.apk_size || '').trim();
-        const brand = raw ? raw.split(/\s+/)[0] : (d.apk_provider === 'ANDROID_VERIFIED_INSTALL' ? 'Android' : 'Web');
+        const brand = raw ? raw.split(/\s+/)[0].toUpperCase() : 'ANDROID';
         brandMap[brand] = (brandMap[brand] || 0) + 1;
       });
       const entries = Object.entries(brandMap);
@@ -6835,22 +6834,18 @@ async function loadPortalAdminPanel() {
     }
 
     if (dEl) {
-      dEl.innerHTML = devices.length ? devices.map(d => {
-        const isApp = d.apk_provider === 'ANDROID_VERIFIED_INSTALL';
-        const modelLabel = (d.apk_size && d.apk_size !== 'Multi-cloud') ? d.apk_size : (isApp ? 'Teléfono Android' : 'Navegador Web');
+      dEl.innerHTML = installedPhones.length ? installedPhones.map(d => {
+        const modelLabel = (d.apk_size && d.apk_size !== 'Multi-cloud') ? d.apk_size : 'Teléfono Android';
         return `
           <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 text-xs">
             <div class="min-w-0">
               <div class="font-extrabold text-white truncate">${escapeHtml(modelLabel)}</div>
-              <div class="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
-                <span class="px-2 py-0.5 rounded font-bold text-[10px] ${isApp ? 'bg-sky-500/20 text-sky-300' : 'bg-indigo-500/20 text-indigo-300'}">${isApp ? 'App Android' : 'Web Verificada'}</span>
-                <span>v${escapeHtml(d.app_version || '')}</span>
-              </div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Versión instalada: v${escapeHtml(d.app_version || '')}</div>
             </div>
             <span class="text-[11px] text-slate-500 shrink-0">${d.updated_at ? new Date(d.updated_at).toLocaleDateString() : ''}</span>
           </div>
         `;
-      }).join('') : '<p class="text-xs text-slate-400">Aún no hay dispositivos verificados registrados.</p>';
+      }).join('') : '<p class="text-xs text-slate-400">Aún no hay teléfonos registrados con la app instalada.</p>';
     }
   }
 
