@@ -119,8 +119,8 @@
               <input type="text" oninput="handleCatalogSearch(this.value); if(this.value.trim().length > 1) switchPublicTab('catalogo');" placeholder="Buscar producto o servicio..." class="w-full bg-slate-900/90 text-white text-xs pl-10 pr-4 py-3 rounded-2xl border border-slate-800 focus:outline-none focus:border-emerald-500/60" />
             </div>
 
-            <!-- Banner Hero Promo Card (Estilo App Móvil) -->
-            <div id="mob-hero-banner" class="rounded-3xl p-5 bg-gradient-to-br from-emerald-950 via-teal-950 to-slate-900 border border-emerald-500/30 shadow-xl relative overflow-hidden"></div>
+            <!-- Banner Hero Promo Card (Carrusel Editable 2:1 de hasta 3 Anuncios) -->
+            <div id="mob-hero-banner" class="rounded-3xl p-4 sm:p-5 aspect-[2/1] min-h-[172px] bg-gradient-to-br from-emerald-950 via-teal-950 to-slate-900 border border-emerald-500/30 shadow-xl relative overflow-hidden flex flex-col justify-between select-none"></div>
 
             <!-- Tira Horizontal de Categorías con Iconos -->
             <div id="mob-categories-strip" class="flex items-start gap-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -310,12 +310,14 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
-              <select id="filter-sales-catalog" onchange="setSalesCatalogFilter(this.value)" class="flex-1 sm:flex-none min-w-0 bg-slate-900/90 text-white text-xs font-semibold px-3.5 py-2 rounded-full border border-slate-700 focus:outline-none focus:border-sky-500">
-                <option value="todos">Todos los Catálogos</option>
-              </select>
-              <select id="filter-category-select" onchange="setCategoryFilter(this.value)" class="flex-1 sm:flex-none min-w-0 bg-slate-900/90 text-white text-xs font-semibold px-3.5 py-2 rounded-full border border-slate-700 focus:outline-none focus:border-sky-500">
-                <option value="todas">Todas las Categorías</option>
-              </select>
+              <button type="button" id="filter-sales-catalog-btn" onclick="openPublicFilterPicker('salesCatalog')" class="flex-1 sm:flex-none min-w-0 inline-flex items-center justify-between gap-2 bg-slate-900/90 hover:bg-slate-800/90 text-white text-xs font-semibold px-3.5 py-2.5 rounded-full border border-slate-700 hover:border-emerald-500/50 transition">
+                <span id="filter-sales-catalog-label" class="truncate">Todos los Catálogos</span>
+                <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-emerald-400 shrink-0"></i>
+              </button>
+              <button type="button" id="filter-category-select-btn" onclick="openPublicFilterPicker('category')" class="flex-1 sm:flex-none min-w-0 inline-flex items-center justify-between gap-2 bg-slate-900/90 hover:bg-slate-800/90 text-white text-xs font-semibold px-3.5 py-2.5 rounded-full border border-slate-700 hover:border-emerald-500/50 transition">
+                <span id="filter-category-label" class="truncate">Todas las Categorías</span>
+                <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-sky-400 shrink-0"></i>
+              </button>
               <div class="w-full sm:w-auto flex flex-wrap items-center justify-center gap-1 bg-slate-900/90 p-1 rounded-2xl sm:rounded-full border border-slate-800">
                 <button id="filter-btn-todos" onclick="setCatalogFilter('todos')" class="flex-1 sm:flex-none px-3.5 py-1.5 rounded-full text-xs font-bold bg-sky-600 text-white transition whitespace-nowrap">Todos</button>
                 <button id="filter-btn-producto" onclick="setCatalogFilter('producto')" class="flex-1 sm:flex-none px-3.5 py-1.5 rounded-full text-xs font-medium text-slate-300 hover:text-white transition whitespace-nowrap">Productos</button>
@@ -602,6 +604,20 @@
   <div id="item-detail-modal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-0 lg:p-4">
     <div id="item-detail-modal-card" class="w-full h-[100dvh] lg:h-auto lg:max-w-2xl bento-card bg-slate-950 border-0 lg:border lg:border-sky-500/30 rounded-none lg:rounded-3xl p-4 sm:p-6 lg:p-7 max-h-[100dvh] lg:max-h-[90vh] hover-scroll shadow-2xl animate-fade-in">
       <div id="item-detail-modal-body" class="space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- MODAL SELECTOR ESTILO WEB PARA CATÁLOGOS Y CATEGORÍAS -->
+  <div id="pub-filter-picker-modal" onclick="if(event.target===this) closePublicFilterPicker()" class="hidden fixed inset-0 z-[75] bg-slate-950/80 backdrop-blur-md flex items-end sm:items-center justify-center p-3 sm:p-4">
+    <div class="w-full max-w-md rounded-3xl bg-[#0B1120] border border-emerald-500/35 p-4 sm:p-5 shadow-2xl space-y-3 animate-fade-in max-h-[82dvh] flex flex-col">
+      <div class="flex items-center justify-between gap-3 border-b border-slate-800 pb-3">
+        <div>
+          <div id="pub-picker-kicker" class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Filtrar Catálogo</div>
+          <h3 id="pub-picker-title" class="text-base font-extrabold text-white">Seleccionar Opción</h3>
+        </div>
+        <button type="button" onclick="closePublicFilterPicker()" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center font-bold">&times;</button>
+      </div>
+      <div id="pub-picker-options" class="space-y-1.5 overflow-y-auto hover-scroll pr-1"></div>
     </div>
   </div>
 

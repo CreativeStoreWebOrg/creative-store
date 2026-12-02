@@ -12,6 +12,8 @@ const STORE_STATE = {
   editingJobId: null,
   editingSponsorId: null,
   editingContractId: null,
+  editingBannerId: null,
+  draftBannerImageDataUrl: '',
   draftContractPdf: null,
   pendingDeepLinkItemId: null,
   classificationModalState: null,
@@ -630,6 +632,175 @@ function selectMobileHomeCategory(catName) {
   if (window.lucide) window.lucide.createIcons();
 }
 
+let _mobHeroIdx = 0;
+let _mobHeroTimer = null;
+let _mobHeroPausedByUser = false;
+let _mobHeroTouchPaused = false;
+let _mobHeroJustSwiped = false;
+
+function getEffectiveHeroBanners() {
+  const c = STORE_STATE.config || {};
+  const list = Array.isArray(c.heroBanners) ? c.heroBanners.filter(Boolean) : [];
+  if (list.length > 0) {
+    return list.slice(0, 3).map((b, i) => ({
+      id: b.id || `bnr-${i + 1}`,
+      title: String(b.title || '').trim() || (c.heroHighlight || c.brandName || 'Creative Store'),
+      subtitle: String(b.subtitle || ''),
+      ctaText: String(b.ctaText || '').trim() || 'Explorar Ahora',
+      imageUrl: String(b.imageUrl || ''),
+      imageOpacity: Number.isFinite(Number(b.imageOpacity)) ? Math.min(100, Math.max(10, Number(b.imageOpacity))) : 38,
+      actionType: b.actionType || 'catalogo',
+      actionTarget: String(b.actionTarget || '')
+    }));
+  }
+
+  const allItems = (Array.isArray(STORE_STATE.catalog) ? STORE_STATE.catalog : []).filter(i => !i.privateLinkOnly);
+  const featured = allItems.find(i => Array.isArray(i.images) && i.images.length) || allItems[0] || null;
+  const featuredImg = featured && Array.isArray(featured.images) && featured.images.length
+    ? normalizeExternalImageUrl(featured.images[0])
+    : '';
+  return [{
+    id: 'bnr-default-1',
+    title: c.heroHighlight || c.brandName || 'Creative Store',
+    subtitle: c.tagline || c.heroSubtitle || 'Tienda Digital',
+    ctaText: 'Explorar Ahora',
+    imageUrl: featuredImg,
+    imageOpacity: 38,
+    actionType: 'catalogo',
+    actionTarget: ''
+  }];
+}
+
+function setMobileHeroSlide(idx) {
+  const banners = getEffectiveHeroBanners();
+  if (!banners.length) return;
+  _mobHeroIdx = ((idx % banners.length) + banners.length) % banners.length;
+  renderMobileHeroCarousel();
+}
+
+function toggleMobileHeroPause() {
+  _mobHeroPausedByUser = !_mobHeroPausedByUser;
+  renderMobileHeroCarousel();
+}
+
+function triggerHeroBannerAction(idx) {
+  if (_mobHeroJustSwiped) return;
+  const banners = getEffectiveHeroBanners();
+  const slide = banners[idx] || banners[0];
+  if (!slide) return;
+  const act = slide.actionType || 'catalogo';
+
+  if (act === 'catalogo') {
+    STORE_STATE.filterSalesCatalog = 'todos';
+    STORE_STATE.filterCategory = 'todas';
+    STORE_STATE.filterType = 'todos';
+    switchPublicTab('catalogo');
+  } else if (act === 'proyectos') {
+    switchPublicTab('proyectos');
+  } else if (act === 'canje') {
+    switchPublicTab('canje');
+  } else if (act === 'item') {
+    if (slide.actionTarget && STORE_STATE.catalog.some(i => i.id === slide.actionTarget)) {
+      openItemDetailModal(slide.actionTarget);
+    } else {
+      switchPublicTab('catalogo');
+    }
+  } else if (act === 'whatsapp') {
+    const waUrl = buildWhatsAppUrl(slide.actionTarget || STORE_STATE.config.welcomeMessage, STORE_STATE.config);
+    window.open(waUrl, '_blank', 'noopener');
+  } else if (act === 'url' && slide.actionTarget) {
+    window.open(slide.actionTarget, '_blank', 'noopener');
+  } else {
+    switchPublicTab('catalogo');
+  }
+}
+
+function renderMobileHeroCarousel() {
+  const heroEl = document.getElementById('mob-hero-banner');
+  if (!heroEl) return;
+
+  const banners = getEffectiveHeroBanners();
+  if (_mobHeroIdx >= banners.length) _mobHeroIdx = 0;
+  const slide = banners[_mobHeroIdx] || banners[0];
+  if (!slide) return;
+
+  const imgSrc = slide.imageUrl ? normalizeExternalImageUrl(slide.imageUrl) : '';
+  const opacityFrac = Math.min(1, Math.max(0.1, Number(slide.imageOpacity ?? 38) / 100));
+
+  heroEl.onclick = () => triggerHeroBannerAction(_mobHeroIdx);
+
+  if (!heroEl.dataset.carouselBound) {
+    heroEl.dataset.carouselBound = '1';
+    let startX = 0;
+    let startY = 0;
+    heroEl.addEventListener('touchstart', ev => {
+      _mobHeroTouchPaused = true;
+      const t = ev.touches && ev.touches[0];
+      if (t) {
+        startX = t.clientX;
+        startY = t.clientY;
+      }
+    }, { passive: true });
+
+    heroEl.addEventListener('touchend', ev => {
+      _mobHeroTouchPaused = false;
+      const t = ev.changedTouches && ev.changedTouches[0];
+      if (!t) return;
+      const dx = t.clientX - startX;
+      const dy = t.clientY - startY;
+      if (Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy)) {
+        _mobHeroJustSwiped = true;
+        setTimeout(() => { _mobHeroJustSwiped = false; }, 260);
+        setMobileHeroSlide(dx < 0 ? _mobHeroIdx + 1 : _mobHeroIdx - 1);
+      }
+    }, { passive: true });
+
+    heroEl.addEventListener('touchcancel', () => {
+      _mobHeroTouchPaused = false;
+    }, { passive: true });
+  }
+
+  heroEl.innerHTML = `
+    ${imgSrc ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(slide.title)}" class="absolute inset-0 w-full h-full object-cover pointer-events-none transition-opacity duration-500" style="opacity: ${opacityFrac};" />` : ''}
+    <div class="absolute inset-0 bg-gradient-to-r from-emerald-950/90 via-emerald-950/55 to-emerald-900/20 pointer-events-none"></div>
+
+    <div class="relative z-10 flex-1 flex flex-col justify-center max-w-[85%] space-y-1.5">
+      <div class="text-lg sm:text-xl font-extrabold text-white leading-tight drop-shadow-sm">${escapeHtml(slide.title)}</div>
+      ${slide.subtitle ? `<p class="text-[11px] text-emerald-100/90 leading-snug line-clamp-2 drop-shadow-sm">${escapeHtml(slide.subtitle)}</p>` : ''}
+      <div class="pt-1">
+        <button type="button" onclick="event.stopPropagation(); triggerHeroBannerAction(${_mobHeroIdx});" class="px-4 py-1.5 rounded-full bg-white text-slate-950 text-xs font-extrabold shadow-md hover:bg-emerald-50 transition">
+          ${escapeHtml(slide.ctaText || 'Explorar Ahora')}
+        </button>
+      </div>
+    </div>
+
+    <div class="relative z-10 flex items-center justify-between pt-2">
+      <span class="w-7"></span>
+      <div class="flex items-center justify-center gap-1.5">
+        ${banners.map((_, idx) => `
+          <button type="button" onclick="event.stopPropagation(); setMobileHeroSlide(${idx});" aria-label="Anuncio ${idx + 1}" class="h-1.5 rounded-full transition-all ${idx === _mobHeroIdx ? 'w-5 bg-white' : 'w-1.5 bg-white/40'}"></button>
+        `).join('')}
+      </div>
+      ${banners.length > 1 ? `
+        <button type="button" onclick="event.stopPropagation(); toggleMobileHeroPause();" title="${_mobHeroPausedByUser ? 'Reanudar rotación' : 'Mantener este anuncio'}" class="w-7 h-7 rounded-full bg-slate-950/55 border border-white/15 text-white/90 flex items-center justify-center text-[10px] font-bold">
+          ${_mobHeroPausedByUser ? '▶' : '⏸'}
+        </button>
+      ` : '<span class="w-7"></span>'}
+    </div>
+  `;
+
+  if (!_mobHeroTimer) {
+    _mobHeroTimer = setInterval(() => {
+      const list = getEffectiveHeroBanners();
+      if (list.length <= 1) return;
+      if (_mobHeroPausedByUser || _mobHeroTouchPaused || document.hidden) return;
+      if (STORE_STATE.currentView !== 'public' || STORE_STATE.publicTab !== 'inicio') return;
+      _mobHeroIdx = (_mobHeroIdx + 1) % list.length;
+      renderMobileHeroCarousel();
+    }, 4500);
+  }
+}
+
 function renderMobileHomeStorefront() {
   const heroEl = document.getElementById('mob-hero-banner');
   const catsEl = document.getElementById('mob-categories-strip');
@@ -645,31 +816,9 @@ function renderMobileHomeStorefront() {
   if (eurEl) eurEl.textContent = `EUR: Bs. ${Number(rates.eur).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   const allItems = (Array.isArray(STORE_STATE.catalog) ? STORE_STATE.catalog : []).filter(i => !i.privateLinkOnly);
-  const featured = allItems.find(i => Array.isArray(i.images) && i.images.length) || allItems[0] || null;
-  const featuredImg = featured && Array.isArray(featured.images) && featured.images.length
-    ? normalizeExternalImageUrl(featured.images[0])
-    : 'assets/logo.png';
 
-  if (heroEl) {
-    heroEl.innerHTML = `
-      <div class="relative z-10 flex items-center justify-between gap-3">
-        <div class="space-y-2.5 flex-1 min-w-0">
-          <div class="text-lg font-extrabold text-white leading-tight">${escapeHtml(c.heroHighlight || c.brandName || 'Creative Store')}</div>
-          <p class="text-[11px] text-emerald-100/85 leading-snug line-clamp-2">${escapeHtml(c.tagline || c.heroSubtitle || '')}</p>
-          <button type="button" onclick="switchPublicTab('catalogo')" class="px-4 py-2 rounded-full bg-white text-slate-950 text-xs font-extrabold shadow-md hover:bg-emerald-50 transition">
-            Explorar Ahora
-          </button>
-        </div>
-        <div class="w-24 h-24 rounded-2xl bg-white/10 border border-white/15 p-1.5 shrink-0 flex items-center justify-center overflow-hidden">
-          <img src="${escapeHtml(featuredImg)}" alt="${escapeHtml(c.brandName || 'Store')}" class="w-full h-full object-cover rounded-xl" />
-        </div>
-      </div>
-      <div class="flex items-center justify-center gap-1.5 mt-3">
-        <span class="w-4 h-1.5 rounded-full bg-white"></span>
-        <span class="w-1.5 h-1.5 rounded-full bg-white/35"></span>
-        <span class="w-1.5 h-1.5 rounded-full bg-white/35"></span>
-      </div>
-    `;
+  if (heroEl && !_mobHeroTouchPaused) {
+    renderMobileHeroCarousel();
   }
 
   if (catsEl) {
@@ -910,6 +1059,19 @@ function jumpToCatalogFromHome() {
 }
 
 function populateCatalogSelectors() {
+  const scLbl = document.getElementById('filter-sales-catalog-label');
+  const catLbl = document.getElementById('filter-category-label');
+  if (scLbl) {
+    scLbl.textContent = STORE_STATE.filterSalesCatalog === 'todos'
+      ? 'Todos los Catálogos'
+      : getSalesCatalogName(STORE_STATE.filterSalesCatalog);
+  }
+  if (catLbl) {
+    catLbl.textContent = STORE_STATE.filterCategory === 'todas'
+      ? 'Todas las Categorías'
+      : STORE_STATE.filterCategory;
+  }
+
   const catSel = document.getElementById('filter-sales-catalog');
   const subSel = document.getElementById('filter-category-select');
   if (catSel) {
@@ -924,13 +1086,75 @@ function populateCatalogSelectors() {
   }
 }
 
+function closePublicFilterPicker() {
+  document.getElementById('pub-filter-picker-modal')?.classList.add('hidden');
+}
+
+function selectPublicFilterOption(kind, value) {
+  if (kind === 'salesCatalog') {
+    STORE_STATE.filterSalesCatalog = value;
+  } else {
+    STORE_STATE.filterCategory = value;
+  }
+  populateCatalogSelectors();
+  closePublicFilterPicker();
+  renderCatalog();
+}
+
+function openPublicFilterPicker(kind) {
+  const modal = document.getElementById('pub-filter-picker-modal');
+  const kicker = document.getElementById('pub-picker-kicker');
+  const title = document.getElementById('pub-picker-title');
+  const box = document.getElementById('pub-picker-options');
+  if (!modal || !box) return;
+
+  const publicItems = (STORE_STATE.catalog || []).filter(i => !i.privateLinkOnly);
+  const isSc = kind === 'salesCatalog';
+
+  if (kicker) kicker.textContent = isSc ? 'Catálogos de Ventas' : 'Categorías de Tienda';
+  if (title) title.textContent = isSc ? 'Selecciona un Catálogo' : 'Selecciona una Categoría';
+
+  const options = isSc
+    ? [{ value: 'todos', label: 'Todos los Catálogos', count: publicItems.length }]
+        .concat((STORE_STATE.salesCatalogs || []).map(sc => ({
+          value: sc.id,
+          label: sc.name,
+          count: publicItems.filter(i => i.salesCatalogId === sc.id).length
+        })))
+    : [{ value: 'todas', label: 'Todas las Categorías', count: publicItems.length }]
+        .concat((STORE_STATE.categories || []).map(cat => ({
+          value: cat,
+          label: cat,
+          count: publicItems.filter(i => i.category === cat).length
+        })));
+
+  const currentVal = isSc ? STORE_STATE.filterSalesCatalog : STORE_STATE.filterCategory;
+  box.innerHTML = options.map(opt => {
+    const active = opt.value === currentVal;
+    const idx = options.indexOf(opt);
+    return `
+      <button type="button" data-picker-val="${escapeHtml(opt.value)}" onclick="selectPublicFilterOption('${kind}', this.dataset.pickerVal)" class="w-full px-4 py-3 rounded-2xl border flex items-center justify-between gap-3 text-left transition ${active ? 'bg-emerald-500/15 border-emerald-400 text-white shadow-md shadow-emerald-500/10' : 'bg-slate-900/90 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'}">
+        <div class="min-w-0 flex items-center gap-2.5">
+          <span class="w-2.5 h-2.5 rounded-full shrink-0 ${active ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-slate-700'}"></span>
+          <span class="text-sm font-bold truncate">${escapeHtml(opt.label)}</span>
+        </div>
+        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${active ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400'}">${opt.count}</span>
+      </button>
+    `;
+  }).join('');
+
+  modal.classList.remove('hidden');
+}
+
 function setSalesCatalogFilter(val) {
   STORE_STATE.filterSalesCatalog = val;
+  populateCatalogSelectors();
   renderCatalog();
 }
 
 function setCategoryFilter(val) {
   STORE_STATE.filterCategory = val;
+  populateCatalogSelectors();
   renderCatalog();
 }
 
@@ -2494,6 +2718,7 @@ function switchAdminTab(tabName, shouldResetScroll = true) {
   if (tabName === 'tienda') {
     renderAdminNotificationsCenter();
     renderAdminCouponsList();
+    renderAdminHeroBannersManager();
   }
   if (tabName === 'portal') {
     loadPortalAdminPanel();
@@ -2739,6 +2964,7 @@ function renderAdminView(options = {}) {
   renderAdminCouponsList();
   renderAdminSponsorsList();
   renderAdminNotificationsCenter();
+  renderAdminHeroBannersManager();
   if (!preserveForms) renderAdminCloudSettings();
 
   if (!preserveForms) {
@@ -3722,6 +3948,229 @@ function handleSaveStoreConfig(e) {
   };
   saveToStorage(STORE_STORAGE_KEYS.CONFIG, STORE_STATE.config);
   showToast('Configuración guardada');
+}
+
+// --- Admin Anuncios / Carrusel Móvil (Máx. 3 slides, 2:1) ---
+function ensureHeroBannersArray() {
+  if (Array.isArray(STORE_STATE.config?.heroBanners) && STORE_STATE.config.heroBanners.length) {
+    return [...STORE_STATE.config.heroBanners];
+  }
+  return getEffectiveHeroBanners();
+}
+
+function toggleHeroBannerActionFields() {
+  const typeEl = document.getElementById('bnr-action-type');
+  const itemWrap = document.getElementById('bnr-action-item-wrap');
+  const urlWrap = document.getElementById('bnr-action-url-wrap');
+  const itemSel = document.getElementById('bnr-action-item');
+  if (!typeEl) return;
+
+  const t = typeEl.value;
+  if (itemWrap) itemWrap.classList.toggle('hidden', t !== 'item');
+  if (urlWrap) urlWrap.classList.toggle('hidden', t !== 'url' && t !== 'whatsapp');
+  if (t === 'item' && itemSel) {
+    const prev = itemSel.value;
+    itemSel.innerHTML = (STORE_STATE.catalog || []).map(it =>
+      `<option value="${it.id}">${escapeHtml(it.name)} (${escapeHtml(it.category)})</option>`
+    ).join('') || `<option value="">-- Sin productos en el catálogo --</option>`;
+    if (prev && STORE_STATE.catalog.some(it => it.id === prev)) itemSel.value = prev;
+  }
+}
+
+function clearBannerDraftImage() {
+  STORE_STATE.draftBannerImageDataUrl = '';
+  const urlInp = document.getElementById('bnr-image-url');
+  const fileInp = document.getElementById('bnr-image-file');
+  if (urlInp) urlInp.value = '';
+  if (fileInp) fileInp.value = '';
+  updateHeroBannerLivePreview();
+}
+
+async function handleBannerImageUpload(e) {
+  const file = e.target?.files?.[0];
+  if (!file) return;
+  try {
+    const compressed = await compressImageFile(file, 1200, 0.82);
+    const finalUrl = window.storeCloud
+      ? await window.storeCloud.uploadImageToConfiguredCloud(file, compressed)
+      : compressed;
+    STORE_STATE.draftBannerImageDataUrl = finalUrl;
+    const urlInp = document.getElementById('bnr-image-url');
+    if (urlInp) urlInp.value = String(finalUrl).startsWith('http') ? finalUrl : '';
+    updateHeroBannerLivePreview();
+    showToast('Imagen de anuncio 2:1 cargada');
+  } catch (err) {
+    showToast('No se pudo procesar la imagen', 'error');
+  }
+  e.target.value = '';
+}
+
+function updateHeroBannerLivePreview() {
+  const box = document.getElementById('bnr-live-preview');
+  const opValEl = document.getElementById('bnr-opacity-val');
+  const opInp = document.getElementById('bnr-opacity');
+  const op = Number(opInp ? opInp.value : 38);
+  if (opValEl) opValEl.textContent = `${op}%`;
+  if (!box) return;
+
+  const title = (document.getElementById('bnr-title')?.value || '').trim() || 'Creative Store';
+  const subtitle = (document.getElementById('bnr-subtitle')?.value || '').trim() || 'Tienda Digital';
+  const cta = (document.getElementById('bnr-cta')?.value || '').trim() || 'Explorar Ahora';
+  const urlVal = (document.getElementById('bnr-image-url')?.value || '').trim();
+  const imgSrc = STORE_STATE.draftBannerImageDataUrl || (urlVal ? normalizeExternalImageUrl(urlVal) : '');
+
+  box.innerHTML = `
+    ${imgSrc ? `<img src="${escapeHtml(imgSrc)}" alt="Preview" class="absolute inset-0 w-full h-full object-cover pointer-events-none" style="opacity: ${op / 100};" />` : ''}
+    <div class="absolute inset-0 bg-gradient-to-r from-emerald-950/90 via-emerald-950/55 to-emerald-900/20 pointer-events-none"></div>
+    <div class="relative z-10 flex-1 flex flex-col justify-center max-w-[85%] space-y-1">
+      <div class="text-sm font-extrabold text-white leading-tight truncate">${escapeHtml(title)}</div>
+      <div class="text-[10px] text-emerald-100/90 truncate">${escapeHtml(subtitle)}</div>
+      <div class="pt-1">
+        <span class="inline-block px-3 py-1 rounded-full bg-white text-slate-950 text-[10px] font-extrabold">${escapeHtml(cta)}</span>
+      </div>
+    </div>
+    <div class="relative z-10 flex justify-center gap-1">
+      <span class="w-4 h-1 rounded-full bg-white"></span>
+      <span class="w-1.5 h-1 rounded-full bg-white/40"></span>
+      <span class="w-1.5 h-1 rounded-full bg-white/40"></span>
+    </div>
+  `;
+}
+
+function handleSaveHeroBanner(e) {
+  e.preventDefault();
+  const list = ensureHeroBannersArray();
+  const urlVal = (document.getElementById('bnr-image-url')?.value || '').trim();
+  const imageUrl = STORE_STATE.draftBannerImageDataUrl || (urlVal ? normalizeExternalImageUrl(urlVal) : '');
+  const actionType = document.getElementById('bnr-action-type')?.value || 'catalogo';
+  const actionTarget = actionType === 'item'
+    ? (document.getElementById('bnr-action-item')?.value || '')
+    : (actionType === 'url' || actionType === 'whatsapp'
+      ? (document.getElementById('bnr-action-url')?.value.trim() || '')
+      : '');
+
+  const payload = {
+    title: document.getElementById('bnr-title').value.trim() || 'Creative Store',
+    subtitle: document.getElementById('bnr-subtitle').value.trim(),
+    ctaText: document.getElementById('bnr-cta').value.trim() || 'Explorar Ahora',
+    imageUrl,
+    imageOpacity: Number(document.getElementById('bnr-opacity')?.value || 38),
+    actionType,
+    actionTarget
+  };
+
+  if (STORE_STATE.editingBannerId) {
+    const idx = list.findIndex(b => b.id === STORE_STATE.editingBannerId);
+    if (idx !== -1) list[idx] = { ...list[idx], ...payload };
+  } else {
+    if (list.length >= 3) {
+      showToast('Máximo 3 anuncios en el carrusel. Edita o elimina uno para agregar otro.', 'error');
+      return;
+    }
+    list.push({ id: 'bnr-' + Date.now(), ...payload });
+  }
+
+  STORE_STATE.config = { ...STORE_STATE.config, heroBanners: list };
+  saveToStorage(STORE_STORAGE_KEYS.CONFIG, STORE_STATE.config);
+  cancelEditHeroBanner();
+  renderAdminHeroBannersManager();
+  showToast('Anuncio guardado correctamente');
+}
+
+function editHeroBanner(id) {
+  const list = ensureHeroBannersArray();
+  const b = list.find(x => x.id === id);
+  if (!b) return;
+  STORE_STATE.editingBannerId = id;
+  document.getElementById('admin-banner-form-title').textContent = '1.5. Editando Anuncio';
+  document.getElementById('admin-banner-cancel-edit').classList.remove('hidden');
+  document.getElementById('bnr-title').value = b.title || '';
+  document.getElementById('bnr-subtitle').value = b.subtitle || '';
+  document.getElementById('bnr-cta').value = b.ctaText || 'Explorar Ahora';
+  document.getElementById('bnr-action-type').value = b.actionType || 'catalogo';
+  toggleHeroBannerActionFields();
+  if (b.actionType === 'item' && document.getElementById('bnr-action-item')) {
+    document.getElementById('bnr-action-item').value = b.actionTarget || '';
+  }
+  if ((b.actionType === 'url' || b.actionType === 'whatsapp') && document.getElementById('bnr-action-url')) {
+    document.getElementById('bnr-action-url').value = b.actionTarget || '';
+  }
+  const isData = String(b.imageUrl || '').startsWith('data:');
+  STORE_STATE.draftBannerImageDataUrl = isData ? b.imageUrl : '';
+  document.getElementById('bnr-image-url').value = !isData ? (b.imageUrl || '') : '';
+  document.getElementById('bnr-opacity').value = Number(b.imageOpacity ?? 38);
+  updateHeroBannerLivePreview();
+}
+
+function cancelEditHeroBanner() {
+  STORE_STATE.editingBannerId = null;
+  STORE_STATE.draftBannerImageDataUrl = '';
+  const titleEl = document.getElementById('admin-banner-form-title');
+  const cancelBtn = document.getElementById('admin-banner-cancel-edit');
+  if (titleEl) titleEl.textContent = '1.5. Anuncios del Carrusel Móvil (Hasta 3 Anuncios)';
+  if (cancelBtn) cancelBtn.classList.add('hidden');
+  ['bnr-title', 'bnr-subtitle', 'bnr-cta', 'bnr-image-url', 'bnr-action-url'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  if (document.getElementById('bnr-action-type')) document.getElementById('bnr-action-type').value = 'catalogo';
+  if (document.getElementById('bnr-opacity')) document.getElementById('bnr-opacity').value = 38;
+  toggleHeroBannerActionFields();
+  updateHeroBannerLivePreview();
+}
+
+function deleteHeroBanner(id) {
+  const list = ensureHeroBannersArray();
+  if (list.length <= 1) {
+    showToast('Debe quedar al menos 1 anuncio activo', 'error');
+    return;
+  }
+  const updated = list.filter(b => b.id !== id);
+  STORE_STATE.config = { ...STORE_STATE.config, heroBanners: updated };
+  saveToStorage(STORE_STORAGE_KEYS.CONFIG, STORE_STATE.config);
+  if (STORE_STATE.editingBannerId === id) cancelEditHeroBanner();
+  renderAdminHeroBannersManager();
+  showToast('Anuncio eliminado');
+}
+
+function renderAdminHeroBannersManager() {
+  const listEl = document.getElementById('admin-hero-banners-list');
+  if (!listEl) return;
+  toggleHeroBannerActionFields();
+  updateHeroBannerLivePreview();
+
+  const list = ensureHeroBannersArray();
+  const actionLabels = {
+    catalogo: 'Catálogo completo',
+    item: 'Producto específico',
+    proyectos: 'Proyectos',
+    canje: 'Canjear Código',
+    whatsapp: 'WhatsApp directo',
+    url: 'Enlace externo'
+  };
+
+  listEl.innerHTML = list.map((b, i) => `
+    <div class="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-24 aspect-[2/1] rounded-xl bg-emerald-950 border border-emerald-500/30 overflow-hidden relative shrink-0 flex items-center justify-center">
+          ${b.imageUrl ? `<img src="${escapeHtml(normalizeExternalImageUrl(b.imageUrl))}" alt="" class="absolute inset-0 w-full h-full object-cover" style="opacity: ${Number(b.imageOpacity ?? 38) / 100};" />` : ''}
+          <span class="relative z-10 text-[10px] font-extrabold text-white drop-shadow">#${i + 1}</span>
+        </div>
+        <div class="min-w-0">
+          <div class="font-bold text-white text-sm truncate">${escapeHtml(b.title)}</div>
+          <div class="text-[11px] text-slate-400 truncate">${escapeHtml(b.subtitle || '')} · Botón: <strong class="text-emerald-300">${escapeHtml(b.ctaText || 'Explorar Ahora')}</strong></div>
+          <div class="flex flex-wrap gap-1.5 mt-1">
+            <span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 text-[10px] font-bold">Acción: ${escapeHtml(actionLabels[b.actionType] || 'Catálogo')}</span>
+            <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px] font-bold">Opacidad: ${Number(b.imageOpacity ?? 38)}%</span>
+          </div>
+        </div>
+      </div>
+      <div class="flex gap-2 shrink-0">
+        <button type="button" onclick="editHeroBanner('${b.id}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-sky-300">Editar</button>
+        ${list.length > 1 ? `<button type="button" onclick="deleteHeroBanner('${b.id}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-500/15 text-rose-300">Eliminar</button>` : ''}
+      </div>
+    </div>
+  `).join('');
 }
 
 function handleChangeAdminPassword(e) {

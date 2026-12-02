@@ -716,6 +716,76 @@
               </form>
             </div>
 
+            <!-- 1.5 Gestor de Anuncios / Carrusel Móvil (Máx. 3 slides, Relación 2:1) -->
+            <div id="admin-hero-banners-card" class="bento-card p-6 border border-emerald-500/35 space-y-4">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 id="admin-banner-form-title" class="text-base font-extrabold text-white">1.5. Anuncios del Carrusel Móvil (Hasta 3 Anuncios)</h3>
+                  <p class="text-xs text-slate-400">Administra los anuncios de la pantalla de inicio en teléfono. Rotan automáticamente, permiten deslizar con el dedo o mantener presionado para pausar.</p>
+                </div>
+                <button id="admin-banner-cancel-edit" type="button" onclick="cancelEditHeroBanner()" class="hidden text-xs text-slate-400 hover:text-white shrink-0">Cancelar edición</button>
+              </div>
+
+              <div class="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/35 text-xs text-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <strong class="text-emerald-300">Relación de aspecto recomendada: <code>2:1</code></strong> (Panorámica — por ejemplo <strong>1200 &times; 600 px</strong> o <strong>1000 &times; 500 px</strong>).
+                  <div class="text-[11px] text-slate-300 mt-0.5">La imagen abarcará todo el recuadro verde del anuncio y se mezclará con la opacidad que ajustes para mantener el estilo del contenedor.</div>
+                </div>
+                <span class="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-extrabold text-[11px] shrink-0 self-start sm:self-center">Formato 2:1</span>
+              </div>
+
+              <form onsubmit="handleSaveHeroBanner(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <input id="bnr-title" type="text" required placeholder="Título del anuncio (ej. Creative Store) *" oninput="updateHeroBannerLivePreview()" class="bg-slate-950 text-white text-sm px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                <input id="bnr-subtitle" type="text" placeholder="Subtítulo (ej. Tienda Digital)" oninput="updateHeroBannerLivePreview()" class="bg-slate-950 text-white text-sm px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                <input id="bnr-cta" type="text" placeholder="Texto botón (ej. Explorar Ahora)" oninput="updateHeroBannerLivePreview()" class="bg-slate-950 text-white text-sm px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                <select id="bnr-action-type" onchange="toggleHeroBannerActionFields(); updateHeroBannerLivePreview();" class="bg-slate-950 text-white text-sm px-3.5 py-2.5 rounded-xl border border-slate-700">
+                  <option value="catalogo">Acción: Ir al Catálogo (Productos/Servicios)</option>
+                  <option value="item">Acción: Abrir un Producto Específico</option>
+                  <option value="proyectos">Acción: Ir a Proyectos</option>
+                  <option value="canje">Acción: Ir a Canjear Código</option>
+                  <option value="whatsapp">Acción: Abrir WhatsApp Directo</option>
+                  <option value="url">Acción: Abrir Enlace Externo</option>
+                </select>
+
+                <div id="bnr-action-item-wrap" class="hidden sm:col-span-2 lg:col-span-4">
+                  <label class="block text-[11px] text-slate-400 mb-1">Selecciona el producto o servicio que abrirá este anuncio:</label>
+                  <select id="bnr-action-item" class="w-full bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700"></select>
+                </div>
+                <div id="bnr-action-url-wrap" class="hidden sm:col-span-2 lg:col-span-4">
+                  <input id="bnr-action-url" type="text" placeholder="URL externa o mensaje inicial para WhatsApp..." class="w-full bg-slate-950 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                </div>
+
+                <div class="sm:col-span-2 lg:col-span-4 grid grid-cols-1 lg:grid-cols-12 gap-3 items-start p-3.5 rounded-2xl bg-slate-950/90 border border-slate-800">
+                  <div class="lg:col-span-7 space-y-2.5">
+                    <div class="flex flex-col sm:flex-row gap-2">
+                      <input id="bnr-image-url" type="text" placeholder="URL de imagen 2:1 o Google Drive (opcional)..." oninput="STORE_STATE.draftBannerImageDataUrl=''; updateHeroBannerLivePreview();" class="flex-1 bg-slate-900 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-700" />
+                      <label class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer inline-flex items-center justify-center gap-1.5 shrink-0">
+                        <i data-lucide="image-plus" class="w-4 h-4"></i>
+                        <span>Subir Imagen</span>
+                        <input id="bnr-image-file" type="file" accept="image/*" onchange="handleBannerImageUpload(event)" class="hidden" />
+                      </label>
+                      <button type="button" onclick="clearBannerDraftImage()" class="px-3 py-2.5 rounded-xl bg-slate-800 text-rose-300 text-xs font-bold shrink-0">Quitar</button>
+                    </div>
+                    <div class="space-y-1">
+                      <div class="flex items-center justify-between text-xs">
+                        <label for="bnr-opacity" class="text-slate-300 font-semibold">Opacidad de la imagen sobre el contenedor verde:</label>
+                        <span id="bnr-opacity-val" class="font-mono font-bold text-emerald-300">38%</span>
+                      </div>
+                      <input id="bnr-opacity" type="range" min="10" max="100" step="2" value="38" oninput="updateHeroBannerLivePreview()" class="w-full accent-emerald-400 cursor-pointer" />
+                    </div>
+                  </div>
+                  <div class="lg:col-span-5 space-y-1">
+                    <div class="text-[11px] font-bold text-slate-400">Vista previa real (Relación 2:1):</div>
+                    <div id="bnr-live-preview" class="rounded-2xl p-3.5 aspect-[2/1] bg-gradient-to-br from-emerald-950 via-teal-950 to-slate-900 border border-emerald-500/35 relative overflow-hidden flex flex-col justify-between"></div>
+                  </div>
+                </div>
+
+                <button type="submit" class="sm:col-span-2 lg:col-span-1 py-2.5 px-5 rounded-xl font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300">Guardar Anuncio</button>
+              </form>
+
+              <div id="admin-hero-banners-list" class="space-y-2.5"></div>
+            </div>
+
             <!-- 2. Generador Avanzado de Cupones, Asesorías y Códigos de Canje -->
             <div class="bento-card p-6 border border-sky-500/30 space-y-4">
               <div>
