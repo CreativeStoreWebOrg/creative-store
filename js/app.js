@@ -219,6 +219,7 @@ function scrollToCardForm(elementId) {
 
 function initStore() {
   STORE_STATE.config = loadStoreConfig();
+  applyStoreThemePalette(STORE_STATE.config?.themeColor || '#10B981');
   STORE_STATE.catalog = loadCatalogItems();
   STORE_STATE.salesCatalogs = loadSalesCatalogs();
   STORE_STATE.categories = loadCategories();
@@ -402,7 +403,9 @@ function switchView(viewName, updateUrl = true) {
   const searchEl = document.getElementById('header-search-wrap');
   if (pubEl) pubEl.classList.toggle('hidden', viewName !== 'public');
   if (admEl) admEl.classList.toggle('hidden', viewName !== 'admin');
-  if (searchEl) searchEl.classList.toggle('hidden', viewName !== 'public');
+  if (searchEl) {
+    searchEl.className = viewName === 'public' ? 'hidden lg:flex flex-1 max-w-xs' : 'hidden';
+  }
 
   if (viewName === 'public') {
     switchPublicTab(STORE_STATE.publicTab, null, true);
@@ -608,8 +611,69 @@ function renderNavigationChrome(viewName) {
   }
 }
 
+function parseHexToRgb(hex) {
+  const clean = String(hex || '#10B981').trim().replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return { r: 16, g: 185, b: 129, hex: '#10B981' };
+  const num = parseInt(full, 16);
+  return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255, hex: `#${full.toUpperCase()}` };
+}
+
+function mixRgbHex(r, g, b, tr, tg, tb, weight) {
+  const mr = Math.round(r * (1 - weight) + tr * weight);
+  const mg = Math.round(g * (1 - weight) + tg * weight);
+  const mb = Math.round(b * (1 - weight) + tb * weight);
+  const toHex = n => Math.min(255, Math.max(0, n)).toString(16).padStart(2, '0');
+  return { r: mr, g: mg, b: mb, hex: `#${toHex(mr)}${toHex(mg)}${toHex(mb)}` };
+}
+
+function applyStoreThemePalette(overrideHex = null) {
+  const raw = overrideHex || STORE_STATE.config?.themeColor || '#10B981';
+  const { r, g, b, hex } = parseHexToRgb(raw);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  const dark = mixRgbHex(r, g, b, 2, 6, 23, 0.30);
+  const deep = mixRgbHex(r, g, b, 4, 16, 28, 0.72);
+  const light = mixRgbHex(r, g, b, 255, 255, 255, 0.36);
+  const textBright = mixRgbHex(r, g, b, 255, 255, 255, 0.28);
+
+  const root = document.documentElement.style;
+  root.setProperty('--astro-accent', hex);
+  root.setProperty('--astro-accent-dark', dark.hex);
+  root.setProperty('--astro-accent-deep', deep.hex);
+  root.setProperty('--astro-accent-deep-rgb', `${deep.r}, ${deep.g}, ${deep.b}`);
+  root.setProperty('--astro-accent-light', light.hex);
+  root.setProperty('--astro-accent-text', textBright.hex);
+  root.setProperty('--astro-accent-contrast', lum > 0.54 ? '#020617' : '#FFFFFF');
+  root.setProperty('--astro-accent-soft', `rgba(${r}, ${g}, ${b}, 0.16)`);
+  root.setProperty('--astro-accent-border', `rgba(${r}, ${g}, ${b}, 0.38)`);
+  root.setProperty('--astro-accent-glow', `rgba(${r}, ${g}, ${b}, 0.45)`);
+
+  if (document.body) {
+    document.body.classList.toggle('astro-custom-theme', hex !== '#10B981');
+  }
+  const picker = document.getElementById('cfg-theme-color');
+  const hexLbl = document.getElementById('cfg-theme-color-hex');
+  if (picker && picker.value.toUpperCase() !== hex) picker.value = hex;
+  if (hexLbl) hexLbl.textContent = hex;
+}
+
+function previewStoreThemeColor(hex) {
+  const { hex: normalized } = parseHexToRgb(hex);
+  applyStoreThemePalette(normalized);
+}
+
+function applyAndSaveThemeColor(explicitHex = null) {
+  const pickerVal = document.getElementById('cfg-theme-color')?.value;
+  const { hex } = parseHexToRgb(explicitHex || pickerVal || '#10B981');
+  STORE_STATE.config = { ...STORE_STATE.config, themeColor: hex };
+  applyStoreThemePalette(hex);
+  saveToStorage(STORE_STORAGE_KEYS.CONFIG, STORE_STATE.config);
+  showToast(`Paleta de color actualizada (${hex})`);
+}
+
 function renderCommonPublicTexts() {
   const c = STORE_STATE.config;
+  applyStoreThemePalette(c?.themeColor || '#10B981');
   document.querySelectorAll('.dyn-brand-name').forEach(el => { el.textContent = c.brandName; });
   const waUrl = buildWhatsAppUrl(c.welcomeMessage, c);
   document.querySelectorAll('.dyn-wa-direct').forEach(el => { el.href = waUrl; });
@@ -766,7 +830,7 @@ function renderHeroBannerIntoElement(heroEl, isDesktop = false) {
 
   heroEl.innerHTML = `
     ${imgSrc ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(slide.title)}" class="absolute inset-0 w-full h-full object-cover pointer-events-none transition-opacity duration-500" style="opacity: ${opacityFrac};" />` : ''}
-    <div class="absolute inset-0 bg-gradient-to-r from-emerald-950/90 via-emerald-950/55 to-emerald-900/20 pointer-events-none"></div>
+    <div class="astro-hero-scrim absolute inset-0 pointer-events-none"></div>
 
     <div class="relative z-10 flex-1 flex flex-col justify-center ${isDesktop ? 'max-w-[78%] space-y-2' : 'max-w-[85%] space-y-1.5'}">
       <div class="${isDesktop ? 'text-2xl' : 'text-lg sm:text-xl'} font-extrabold text-white leading-tight drop-shadow-sm">${escapeHtml(slide.title)}</div>
@@ -2994,6 +3058,9 @@ function renderAdminView(options = {}) {
     document.getElementById('cfg-hero-highlight').value = c.heroHighlight;
     document.getElementById('cfg-hero-subtitle').value = c.heroSubtitle;
     document.getElementById('cfg-welcome-msg').value = c.welcomeMessage;
+    applyStoreThemePalette(c.themeColor || '#10B981');
+  } else {
+    applyStoreThemePalette(STORE_STATE.config?.themeColor || '#10B981');
   }
 }
 
@@ -3959,8 +4026,10 @@ function handleSaveStoreConfig(e) {
     heroGreeting: document.getElementById('cfg-hero-greeting').value.trim(),
     heroHighlight: document.getElementById('cfg-hero-highlight').value.trim(),
     heroSubtitle: document.getElementById('cfg-hero-subtitle').value.trim(),
-    welcomeMessage: document.getElementById('cfg-welcome-msg').value.trim()
+    welcomeMessage: document.getElementById('cfg-welcome-msg').value.trim(),
+    themeColor: parseHexToRgb(document.getElementById('cfg-theme-color')?.value || STORE_STATE.config?.themeColor || '#10B981').hex
   };
+  applyStoreThemePalette(STORE_STATE.config.themeColor);
   saveToStorage(STORE_STORAGE_KEYS.CONFIG, STORE_STATE.config);
   showToast('Configuración guardada');
 }
@@ -4036,7 +4105,7 @@ function updateHeroBannerLivePreview() {
 
   box.innerHTML = `
     ${imgSrc ? `<img src="${escapeHtml(imgSrc)}" alt="Preview" class="absolute inset-0 w-full h-full object-cover pointer-events-none" style="opacity: ${op / 100};" />` : ''}
-    <div class="absolute inset-0 bg-gradient-to-r from-emerald-950/90 via-emerald-950/55 to-emerald-900/20 pointer-events-none"></div>
+    <div class="astro-hero-scrim absolute inset-0 pointer-events-none"></div>
     <div class="relative z-10 flex-1 flex flex-col justify-center max-w-[85%] space-y-1">
       <div class="text-sm font-extrabold text-white leading-tight truncate">${escapeHtml(title)}</div>
       <div class="text-[10px] text-emerald-100/90 truncate">${escapeHtml(subtitle)}</div>
@@ -7214,6 +7283,7 @@ function refreshUIWithoutDisruptingUser(onlyPaymentCheck = false) {
   }
 
   if (STORE_STATE.isAdminAuthenticated) {
+    applyStoreThemePalette(STORE_STATE.config?.themeColor || '#10B981');
     renderAdminClassificationUI();
     if (!hasFormInputActivityIn('admin-item-form-card')) {
       renderAdminItemPlansCheckboxes();

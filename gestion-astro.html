@@ -712,6 +712,33 @@
                 <input id="cfg-hero-highlight" type="text" required placeholder="Texto resaltado" class="bg-slate-950 text-white text-sm px-3.5 py-2.5 rounded-xl border border-slate-700" />
                 <input id="cfg-welcome-msg" type="text" required placeholder="Mensaje WhatsApp" class="sm:col-span-2 bg-slate-950 text-white text-sm px-3.5 py-2.5 rounded-xl border border-slate-700" />
                 <textarea id="cfg-hero-subtitle" rows="2" required class="sm:col-span-2 lg:col-span-4 bg-slate-950 text-white text-sm px-3.5 py-2.5 rounded-xl border border-slate-700"></textarea>
+
+                <!-- PALETA DE COLOR PERSONALIZABLE (WEB ESCRITORIO, MÓVIL Y ADMIN) -->
+                <div class="sm:col-span-2 lg:col-span-4 p-4 rounded-2xl bg-slate-950/90 border border-emerald-500/30 space-y-3">
+                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <div class="text-xs font-bold text-emerald-300">Paleta de Color de la Tienda (Escritorio, Móvil y Admin)</div>
+                      <p class="text-[11px] text-slate-400">Personaliza el color de acento principal (botones, anuncios, categorías activas y destacados) en toda la tienda.</p>
+                    </div>
+                    <button type="button" onclick="applyAndSaveThemeColor('#10B981')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold self-start sm:self-center shrink-0">Restaurar Verde</button>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2.5">
+                    <button type="button" onclick="previewStoreThemeColor('#10B981')" title="Esmeralda" class="w-8 h-8 rounded-full bg-[#10B981] border-2 border-white/25 hover:scale-110 transition"></button>
+                    <button type="button" onclick="previewStoreThemeColor('#0EA5E9')" title="Azul Cielo" class="w-8 h-8 rounded-full bg-[#0EA5E9] border-2 border-white/25 hover:scale-110 transition"></button>
+                    <button type="button" onclick="previewStoreThemeColor('#6366F1')" title="Índigo" class="w-8 h-8 rounded-full bg-[#6366F1] border-2 border-white/25 hover:scale-110 transition"></button>
+                    <button type="button" onclick="previewStoreThemeColor('#8B5CF6')" title="Violeta" class="w-8 h-8 rounded-full bg-[#8B5CF6] border-2 border-white/25 hover:scale-110 transition"></button>
+                    <button type="button" onclick="previewStoreThemeColor('#EC4899')" title="Rosa / Fucsia" class="w-8 h-8 rounded-full bg-[#EC4899] border-2 border-white/25 hover:scale-110 transition"></button>
+                    <button type="button" onclick="previewStoreThemeColor('#F59E0B')" title="Ámbar / Dorado" class="w-8 h-8 rounded-full bg-[#F59E0B] border-2 border-white/25 hover:scale-110 transition"></button>
+                    <button type="button" onclick="previewStoreThemeColor('#EF4444')" title="Rojo Carmesí" class="w-8 h-8 rounded-full bg-[#EF4444] border-2 border-white/25 hover:scale-110 transition"></button>
+                    <button type="button" onclick="previewStoreThemeColor('#06B6D4')" title="Cian Turquesa" class="w-8 h-8 rounded-full bg-[#06B6D4] border-2 border-white/25 hover:scale-110 transition"></button>
+                    <div class="flex items-center gap-2 bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-700 ml-auto">
+                      <input id="cfg-theme-color" type="color" value="#10b981" oninput="previewStoreThemeColor(this.value)" class="w-7 h-7 rounded border-0 bg-transparent cursor-pointer" />
+                      <span id="cfg-theme-color-hex" class="font-mono text-xs font-bold text-white">#10B981</span>
+                      <button type="button" onclick="applyAndSaveThemeColor()" class="px-3 py-1 rounded-lg bg-emerald-500 text-slate-950 text-[11px] font-extrabold">Aplicar Color</button>
+                    </div>
+                  </div>
+                </div>
+
                 <button type="submit" class="py-2.5 px-5 rounded-xl font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300">Guardar Cambios</button>
               </form>
             </div>
@@ -776,7 +803,7 @@
                   </div>
                   <div class="lg:col-span-5 space-y-1">
                     <div class="text-[11px] font-bold text-slate-400">Vista previa real (Relación 2:1):</div>
-                    <div id="bnr-live-preview" class="rounded-2xl p-3.5 aspect-[2/1] bg-gradient-to-br from-emerald-950 via-teal-950 to-slate-900 border border-emerald-500/35 relative overflow-hidden flex flex-col justify-between"></div>
+                    <div id="bnr-live-preview" class="astro-hero-banner-box rounded-2xl p-3.5 aspect-[2/1] border relative overflow-hidden flex flex-col justify-between"></div>
                   </div>
                 </div>
 

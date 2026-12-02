@@ -44,8 +44,8 @@
         </div>
       </div>
 
-      <!-- Buscador Central -->
-      <div id="header-search-wrap" class="hidden md:flex flex-1 max-w-xs">
+      <!-- Buscador Central (Solo Escritorio/Laptop) -->
+      <div id="header-search-wrap" class="hidden lg:flex flex-1 max-w-xs">
         <div class="relative w-full">
           <i data-lucide="search" class="w-4 h-4 text-[#8707ff] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
           <input id="catalog-search" type="text" oninput="handleCatalogSearch(this.value)" placeholder="Buscar producto o servicio..." class="uiverse-search-input" />
@@ -120,7 +120,7 @@
             </div>
 
             <!-- Banner Hero Promo Card (Carrusel Editable 2:1 de hasta 3 Anuncios) -->
-            <div id="mob-hero-banner" class="rounded-3xl p-4 sm:p-5 aspect-[2/1] min-h-[172px] bg-gradient-to-br from-emerald-950 via-teal-950 to-slate-900 border border-emerald-500/30 shadow-xl relative overflow-hidden flex flex-col justify-between select-none"></div>
+            <div id="mob-hero-banner" class="astro-hero-banner-box rounded-3xl p-4 sm:p-5 aspect-[2/1] min-h-[172px] border shadow-xl relative overflow-hidden flex flex-col justify-between select-none"></div>
 
             <!-- Tira Horizontal de Categorías con Iconos -->
             <div id="mob-categories-strip" class="flex items-start gap-3 overflow-x-auto no-scrollbar pb-1"></div>
@@ -186,7 +186,7 @@
 
           <!-- CARRUSEL DE ANUNCIOS EN ESCRITORIO / LAPTOP (MISMO CONTENEDOR 2:1 QUE MÓVIL) -->
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-            <div id="desk-hero-banner" class="lg:col-span-6 rounded-3xl p-6 aspect-[2/1] bg-gradient-to-br from-emerald-950 via-teal-950 to-slate-900 border border-emerald-500/30 shadow-xl relative overflow-hidden flex flex-col justify-between select-none cursor-pointer"></div>
+            <div id="desk-hero-banner" class="astro-hero-banner-box lg:col-span-6 rounded-3xl p-6 aspect-[2/1] border shadow-xl relative overflow-hidden flex flex-col justify-between select-none cursor-pointer"></div>
             <div class="lg:col-span-6 bento-card p-6 border border-emerald-500/20 flex flex-col justify-between gap-4">
               <div>
                 <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold mb-2">
