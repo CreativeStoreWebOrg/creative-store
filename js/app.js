@@ -586,12 +586,126 @@ function renderCommonPublicTexts() {
 }
 
 // --- MÓDULO 1: INICIO ---
+let MOBILE_HOME_CAT_FILTER = 'todas';
+
+function toggleMobileQuickMenu(forceState = null) {
+  const drawer = document.getElementById('mobile-quick-menu');
+  if (!drawer) return;
+  const shouldOpen = forceState !== null ? Boolean(forceState) : drawer.classList.contains('hidden');
+  drawer.classList.toggle('hidden', !shouldOpen);
+  if (shouldOpen && window.lucide) window.lucide.createIcons();
+}
+
+function selectMobileHomeCategory(catName) {
+  MOBILE_HOME_CAT_FILTER = catName || 'todas';
+  renderMobileHomeStorefront();
+  if (window.lucide) window.lucide.createIcons();
+}
+
+function renderMobileHomeStorefront() {
+  const heroEl = document.getElementById('mob-hero-banner');
+  const catsEl = document.getElementById('mob-categories-strip');
+  const shelfEl = document.getElementById('mob-top-picks-shelf');
+  if (!heroEl && !catsEl && !shelfEl) return;
+
+  const c = STORE_STATE.config;
+  const sym = c.currencySymbol || '$';
+  const rates = STORE_STATE.bcvRates || loadCachedBcvRates();
+  const usdEl = document.getElementById('mob-bcv-usd');
+  const eurEl = document.getElementById('mob-bcv-eur');
+  if (usdEl) usdEl.textContent = `Bs. ${Number(rates.usd).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  if (eurEl) eurEl.textContent = `EUR: Bs. ${Number(rates.eur).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+  const allItems = Array.isArray(STORE_STATE.catalog) ? STORE_STATE.catalog : [];
+  const featured = allItems.find(i => Array.isArray(i.images) && i.images.length) || allItems[0] || null;
+  const featuredImg = featured && Array.isArray(featured.images) && featured.images.length
+    ? normalizeExternalImageUrl(featured.images[0])
+    : 'assets/logo.png';
+
+  if (heroEl) {
+    heroEl.innerHTML = `
+      <div class="relative z-10 flex items-center justify-between gap-3">
+        <div class="space-y-2.5 flex-1 min-w-0">
+          <div class="text-lg font-extrabold text-white leading-tight">${escapeHtml(c.heroHighlight || c.brandName || 'Creative Store')}</div>
+          <p class="text-[11px] text-emerald-100/85 leading-snug line-clamp-2">${escapeHtml(c.tagline || c.heroSubtitle || '')}</p>
+          <button type="button" onclick="switchPublicTab('catalogo')" class="px-4 py-2 rounded-full bg-white text-slate-950 text-xs font-extrabold shadow-md hover:bg-emerald-50 transition">
+            Explorar Ahora
+          </button>
+        </div>
+        <div class="w-24 h-24 rounded-2xl bg-white/10 border border-white/15 p-1.5 shrink-0 flex items-center justify-center overflow-hidden">
+          <img src="${escapeHtml(featuredImg)}" alt="${escapeHtml(c.brandName || 'Store')}" class="w-full h-full object-cover rounded-xl" />
+        </div>
+      </div>
+      <div class="flex items-center justify-center gap-1.5 mt-3">
+        <span class="w-4 h-1.5 rounded-full bg-white"></span>
+        <span class="w-1.5 h-1.5 rounded-full bg-white/35"></span>
+        <span class="w-1.5 h-1.5 rounded-full bg-white/35"></span>
+      </div>
+    `;
+  }
+
+  if (catsEl) {
+    const catIcons = ['zap', 'layers', 'sparkles', 'shopping-bag', 'briefcase', 'sliders', 'shield-check'];
+    const cats = [{ key: 'todas', label: 'Todos', icon: 'zap' }]
+      .concat((STORE_STATE.categories || []).map((cat, idx) => ({
+        key: cat,
+        label: cat,
+        icon: catIcons[(idx + 1) % catIcons.length]
+      })));
+
+    catsEl.innerHTML = cats.map(cat => {
+      const active = MOBILE_HOME_CAT_FILTER === cat.key;
+      return `
+        <button type="button" onclick="selectMobileHomeCategory('${escapeHtml(cat.key)}')" class="flex flex-col items-center gap-1.5 shrink-0">
+          <div class="w-13 h-13 w-[52px] h-[52px] rounded-2xl flex items-center justify-center border transition ${active ? 'bg-emerald-500 text-slate-950 border-emerald-300 shadow-lg shadow-emerald-500/25' : 'bg-slate-900/90 text-slate-300 border-slate-800'}">
+            <i data-lucide="${cat.icon}" class="w-5 h-5"></i>
+          </div>
+          <span class="text-[11px] max-w-[64px] truncate ${active ? 'font-bold text-white' : 'text-slate-400'}">${escapeHtml(cat.label)}</span>
+        </button>
+      `;
+    }).join('');
+  }
+
+  if (shelfEl) {
+    const filtered = allItems.filter(i => MOBILE_HOME_CAT_FILTER === 'todas' || i.category === MOBILE_HOME_CAT_FILTER);
+    if (!filtered.length) {
+      shelfEl.innerHTML = `<div class="w-full p-5 rounded-2xl bg-slate-900/80 border border-slate-800 text-center text-xs text-slate-400">No hay productos o servicios en esta categoría.</div>`;
+    } else {
+      shelfEl.innerHTML = filtered.map(item => {
+        const priced = hasFixedPrice(item);
+        const imgs = (Array.isArray(item.images) ? item.images : []).map(normalizeExternalImageUrl);
+        return `
+          <article onclick="openItemDetailModal('${item.id}')" class="w-[168px] shrink-0 snap-start rounded-3xl bg-slate-900/90 border border-slate-800 p-3 flex flex-col justify-between gap-2.5 cursor-pointer">
+            <div>
+              <div class="h-28 rounded-2xl bg-slate-950 border border-slate-800/80 overflow-hidden flex items-center justify-center relative">
+                ${imgs.length
+                  ? `<img src="${escapeHtml(imgs[0])}" alt="${escapeHtml(item.name)}" class="w-full h-full object-cover" />`
+                  : `<i data-lucide="${escapeHtml(item.icon || 'shopping-bag')}" class="w-8 h-8 text-emerald-400"></i>`}
+                ${item.badge ? `<span class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full text-[9px] font-bold bg-slate-950/85 text-emerald-300 border border-emerald-500/30">${escapeHtml(item.badge)}</span>` : ''}
+              </div>
+              <h3 class="text-xs font-extrabold text-white truncate mt-2.5">${escapeHtml(item.name)}</h3>
+              <p class="text-[10px] text-slate-400 truncate">${escapeHtml(item.category)}</p>
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-1">
+              <span class="text-xs font-extrabold ${priced ? 'text-emerald-400' : 'text-amber-300'}">${priced ? `${escapeHtml(sym)}${Number(item.price).toFixed(2)}` : 'Cotizar'}</span>
+              <button type="button" onclick="event.stopPropagation(); ${priced ? `addToCart('${item.id}')` : `openItemDetailModal('${item.id}')`};" class="w-8 h-8 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold flex items-center justify-center shadow shrink-0">
+                <i data-lucide="${priced ? 'plus' : 'message-circle'}" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+  }
+}
+
 function renderHomeModule() {
   const c = STORE_STATE.config;
   const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
   setTxt('dyn-hero-greeting', c.heroGreeting);
   setTxt('dyn-hero-highlight', c.heroHighlight);
   setTxt('dyn-hero-subtitle', c.heroSubtitle);
+  renderMobileHomeStorefront();
 
   const activePlans = STORE_STATE.paymentPlans.filter(p => p.active !== false);
   const rates = STORE_STATE.bcvRates || loadCachedBcvRates();
@@ -3108,6 +3222,91 @@ function openItemDetailModal(itemId) {
     `¡Hola! Me interesa recibir más información sobre *${item.name}* (${item.type === 'servicio' ? 'Servicio' : 'Producto'} · ${item.category})` +
     (modeLabel ? `\n*Modalidad:* ${modeLabel}` : '') +
     (priced ? `\n*Precio publicado:* ${cfg.currencySymbol}${Number(item.price).toFixed(2)}` : `\n*Precio:* A consultar / Solicito cotización`);
+
+  const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 1024;
+  if (isMobileViewport) {
+    const imgs = (Array.isArray(item.images) ? item.images : []).map(normalizeExternalImageUrl);
+    if (!STORE_STATE.selectedPlanId && plans.length) STORE_STATE.selectedPlanId = plans[0].id;
+    body.innerHTML = `
+      <div class="flex flex-col min-h-[calc(100dvh-2rem)] justify-between gap-4 pb-2">
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <button type="button" onclick="closeItemDetailModal()" class="w-10 h-10 rounded-full bg-slate-900 border border-slate-800 text-white flex items-center justify-center">
+              <i data-lucide="chevron-left" class="w-5 h-5"></i>
+            </button>
+            <a href="${buildWhatsAppUrl(directWaMsg, STORE_STATE.config)}" target="_blank" rel="noopener" class="w-10 h-10 rounded-full bg-slate-900 border border-slate-800 text-emerald-400 flex items-center justify-center">
+              <i data-lucide="share-2" class="w-4 h-4"></i>
+            </a>
+          </div>
+
+          <div>
+            <h3 class="text-2xl font-extrabold text-white leading-tight">${escapeHtml(item.name)}</h3>
+            <p class="text-xs text-slate-400 mt-0.5">${escapeHtml(item.category)} · ${escapeHtml(getSalesCatalogName(item.salesCatalogId))}</p>
+          </div>
+
+          <div class="rounded-3xl bg-gradient-to-br from-emerald-950/60 via-slate-900 to-slate-950 border border-emerald-500/20 p-3">
+            ${imgs.length
+              ? renderModalGalleryHtml(item.images, item.name)
+              : `<div class="h-44 flex items-center justify-center"><i data-lucide="${escapeHtml(item.icon || 'shopping-bag')}" class="w-16 h-16 text-emerald-400"></i></div>`}
+          </div>
+
+          <div class="flex items-baseline justify-between gap-2">
+            <div>
+              <div class="text-[11px] text-slate-400">Precio</div>
+              ${priced
+                ? `<div class="text-2xl font-extrabold text-emerald-400">${escapeHtml(cfg.currencySymbol)}${Number(item.price).toFixed(2)}</div>`
+                : `<div class="text-lg font-extrabold text-amber-300">Bajo Cotización</div>`}
+            </div>
+            ${priced ? `<span class="text-xs font-bold text-sky-300 bg-sky-500/10 border border-sky-500/25 px-3 py-1 rounded-full">&approx; ${formatBs(item.price, STORE_STATE.bcvRates?.usd)}</span>` : ''}
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="text-xs font-bold text-white">Descripción</div>
+            <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(item.description)}</p>
+            ${item.details ? `<p class="text-xs text-slate-400 leading-relaxed whitespace-pre-line pt-1">${escapeHtml(item.details)}</p>` : ''}
+          </div>
+
+          ${priced && plans.length ? `
+            <div class="space-y-2">
+              <div class="text-xs font-bold text-white">Modalidad de Pago</div>
+              <div class="flex flex-wrap gap-2">
+                ${plans.map(p => {
+                  const sel = STORE_STATE.selectedPlanId === p.id;
+                  return `
+                    <button type="button" onclick="STORE_STATE.selectedPlanId='${p.id}'; openItemDetailModal('${item.id}');" class="px-3.5 py-2 rounded-xl text-xs font-bold border transition ${sel ? 'bg-emerald-500 text-slate-950 border-emerald-400' : 'bg-slate-900 text-slate-300 border-slate-700'}">
+                      ${escapeHtml(p.name)}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+
+        <div class="sticky bottom-0 pt-3 bg-slate-950/95 border-t border-slate-800 flex items-center gap-2.5">
+          <button type="button" onclick="openQuoteModal('catalog', '${item.id}')" title="Consultar por WhatsApp" class="w-12 h-12 rounded-2xl bg-slate-900 border border-slate-700 text-emerald-400 flex items-center justify-center shrink-0">
+            <i data-lucide="message-circle" class="w-5 h-5"></i>
+          </button>
+          ${priced ? `
+            <button type="button" onclick="addToCart('${item.id}'); closeItemDetailModal();" class="flex-1 h-12 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg">
+              <i data-lucide="shopping-cart" class="w-4 h-4"></i>
+              <span>Agregar al Carrito</span>
+            </button>
+            <button type="button" onclick="closeItemDetailModal(); openPasarelaForItem('${item.id}');" class="h-12 px-4 rounded-full bg-sky-600 text-white font-bold text-xs shrink-0">
+              Pagar
+            </button>
+          ` : `
+            <button type="button" onclick="openQuoteModal('catalog', '${item.id}')" class="flex-1 h-12 rounded-full bg-[#25D366] text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2">
+              <span>Solicitar Cotización</span>
+            </button>
+          `}
+        </div>
+      </div>
+    `;
+    document.getElementById('item-detail-modal').classList.remove('hidden');
+    if (window.lucide) window.lucide.createIcons();
+    return;
+  }
 
   body.innerHTML = `
     <div class="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">

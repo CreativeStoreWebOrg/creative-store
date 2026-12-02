@@ -1127,6 +1127,26 @@ input, select, textarea {
   .mobile-pill-nav {
     bottom: 10px;
     max-width: calc(100vw - 24px);
+    background: #0F172A;
+    border-color: rgba(16, 185, 129, 0.22);
   }
+  .mobile-pill-nav::before {
+    background: #0F172A;
+    border-top-color: rgba(16, 185, 129, 0.22);
+  }
+  .mobile-pill-center {
+    background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+    border-color: #6EE7B7;
+    color: #022C22;
+    box-shadow: 0 8px 22px rgba(16, 185, 129, 0.45);
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
