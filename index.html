@@ -316,10 +316,11 @@
               <select id="filter-category-select" onchange="setCategoryFilter(this.value)" class="flex-1 sm:flex-none min-w-0 bg-slate-900/90 text-white text-xs font-semibold px-3.5 py-2 rounded-full border border-slate-700 focus:outline-none focus:border-sky-500">
                 <option value="todas">Todas las Categorías</option>
               </select>
-              <div class="w-full sm:w-auto flex items-center justify-center gap-1 bg-slate-900/90 p-1 rounded-full border border-slate-800">
-                <button id="filter-btn-todos" onclick="setCatalogFilter('todos')" class="flex-1 sm:flex-none px-4 py-1.5 rounded-full text-xs font-bold bg-sky-600 text-white transition">Todos</button>
-                <button id="filter-btn-producto" onclick="setCatalogFilter('producto')" class="flex-1 sm:flex-none px-4 py-1.5 rounded-full text-xs font-medium text-slate-300 hover:text-white transition">Productos</button>
-                <button id="filter-btn-servicio" onclick="setCatalogFilter('servicio')" class="flex-1 sm:flex-none px-4 py-1.5 rounded-full text-xs font-medium text-slate-300 hover:text-white transition">Servicios</button>
+              <div class="w-full sm:w-auto flex flex-wrap items-center justify-center gap-1 bg-slate-900/90 p-1 rounded-2xl sm:rounded-full border border-slate-800">
+                <button id="filter-btn-todos" onclick="setCatalogFilter('todos')" class="flex-1 sm:flex-none px-3.5 py-1.5 rounded-full text-xs font-bold bg-sky-600 text-white transition whitespace-nowrap">Todos</button>
+                <button id="filter-btn-producto" onclick="setCatalogFilter('producto')" class="flex-1 sm:flex-none px-3.5 py-1.5 rounded-full text-xs font-medium text-slate-300 hover:text-white transition whitespace-nowrap">Productos</button>
+                <button id="filter-btn-servicio" onclick="setCatalogFilter('servicio')" class="flex-1 sm:flex-none px-3.5 py-1.5 rounded-full text-xs font-medium text-slate-300 hover:text-white transition whitespace-nowrap">Servicios</button>
+                <button id="filter-btn-cotizar_precio" onclick="setCatalogFilter('cotizar_precio')" class="flex-1 sm:flex-none px-3.5 py-1.5 rounded-full text-xs font-medium text-emerald-300 hover:text-white transition whitespace-nowrap">Cotizar con Precio</button>
               </div>
             </div>
           </div>

@@ -150,10 +150,19 @@ function loadCatalogItems() {
     const isMissingPrice = rawPrice === null || rawPrice === undefined || rawPrice === '';
     const priceOnRequest = Boolean(item.priceOnRequest || isMissingPrice);
     const parsedPrice = priceOnRequest ? null : (Number.isFinite(Number(rawPrice)) ? Number(rawPrice) : null);
+    const quoteWithPrice = Boolean(item.quoteWithPrice && !priceOnRequest && parsedPrice !== null);
+    const rawCost = item.costPrice;
+    const costPrice = (rawCost !== null && rawCost !== undefined && rawCost !== '' && Number.isFinite(Number(rawCost)))
+      ? Number(rawCost)
+      : null;
     return {
       ...item,
       price: parsedPrice,
+      costPrice,
+      costSource: String(item.costSource || '').trim(),
       priceOnRequest: priceOnRequest || parsedPrice === null,
+      quoteWithPrice,
+      privateLinkOnly: Boolean(item.privateLinkOnly),
       purchaseMode: item.purchaseMode || 'unidad',
       purchaseDetail: item.purchaseDetail || '',
       salesCatalogId: item.salesCatalogId || '',
@@ -161,7 +170,7 @@ function loadCatalogItems() {
       allowedAccountIds: Array.isArray(item.allowedAccountIds) ? item.allowedAccountIds : [],
       allowedPlanIds: Array.isArray(item.allowedPlanIds) && item.allowedPlanIds.length
         ? item.allowedPlanIds
-        : (priceOnRequest ? [] : ['plan-contado'])
+        : (priceOnRequest || quoteWithPrice ? [] : ['plan-contado'])
     };
   });
 }

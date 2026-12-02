@@ -1100,6 +1100,54 @@ body.keyboard-open .mobile-pill-nav {
   transform: scale(0.92);
 }
 
+.mobile-pill-nav.is-admin-nav {
+  width: calc(100vw - 16px);
+  max-width: 640px;
+  height: 62px;
+  border-radius: 22px;
+  justify-content: flex-start;
+  gap: 0.35rem;
+  padding: 0 0.45rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.mobile-pill-nav.is-admin-nav::-webkit-scrollbar {
+  display: none;
+}
+.mobile-pill-nav.is-admin-nav::before {
+  display: none;
+}
+.mobile-admin-pill {
+  flex: 0 0 auto;
+  min-width: 64px;
+  height: 46px;
+  padding: 0 0.7rem;
+  border-radius: 15px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: #cbd5e1;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, color 0.18s ease, transform 0.12s ease;
+  cursor: pointer;
+}
+.mobile-admin-pill:active {
+  transform: scale(0.95);
+}
+.mobile-admin-pill.is-active {
+  background: #0284c7;
+  color: #ffffff;
+  font-weight: 800;
+  box-shadow: 0 6px 16px rgba(2, 132, 199, 0.45);
+}
+
 /* ==========================================================================
    AJUSTES RESPONSIVOS MÓVILES (SIN CORTES NI DESBORDES)
    ========================================================================== */

@@ -12,6 +12,9 @@ const STORE_STATE = {
   editingJobId: null,
   editingSponsorId: null,
   editingContractId: null,
+  draftContractPdf: null,
+  pendingDeepLinkItemId: null,
+  classificationModalState: null,
   contracts: [],
   signingContractId: null,
   draftItemImages: [],
@@ -110,13 +113,27 @@ function formatPurchaseModeLabel(mode, detail = '') {
 
 function togglePriceOnRequest(prefix) {
   const cb = document.getElementById(`${prefix}-price-on-request`);
+  const quoteCb = document.getElementById(`${prefix}-quote-with-price`);
   const priceInput = document.getElementById(`${prefix}-price`);
   if (!cb || !priceInput) return;
   if (cb.checked) {
+    if (quoteCb) quoteCb.checked = false;
     priceInput.value = '';
     priceInput.disabled = true;
     priceInput.classList.add('opacity-50');
   } else {
+    priceInput.disabled = false;
+    priceInput.classList.remove('opacity-50');
+  }
+}
+
+function toggleQuoteWithPrice(prefix) {
+  const quoteCb = document.getElementById(`${prefix}-quote-with-price`);
+  const noPriceCb = document.getElementById(`${prefix}-price-on-request`);
+  const priceInput = document.getElementById(`${prefix}-price`);
+  if (!quoteCb || !priceInput) return;
+  if (quoteCb.checked) {
+    if (noPriceCb) noPriceCb.checked = false;
     priceInput.disabled = false;
     priceInput.classList.remove('opacity-50');
   }
@@ -226,6 +243,10 @@ function initStore() {
     if (paramJob && paramPin && typeof registerMyJobKey === 'function') {
       registerMyJobKey(paramJob, paramPin);
     }
+    const paramItem = urlParams.get('item');
+    if (paramItem) {
+      STORE_STATE.pendingDeepLinkItemId = paramItem;
+    }
     const paramSim = urlParams.get('sim');
     if (paramSim && typeof setSimulatorModeEnabled === 'function') {
       setSimulatorModeEnabled(true);
@@ -255,6 +276,11 @@ function initStore() {
   } catch (e) {}
 
   switchView(resolveViewFromURL(), false);
+  if (STORE_STATE.pendingDeepLinkItemId && STORE_STATE.catalog.some(i => i.id === STORE_STATE.pendingDeepLinkItemId)) {
+    const deepId = STORE_STATE.pendingDeepLinkItemId;
+    STORE_STATE.pendingDeepLinkItemId = null;
+    setTimeout(() => openItemDetailModal(deepId), 120);
+  }
   updateSimulatorUI();
   syncBcvRates(false);
   checkCustomerPaymentStatus(false);
@@ -413,6 +439,10 @@ function switchPublicTab(tabName, filterOverride = null, shouldResetScroll = tru
   renderCart();
   if (shouldResetScroll) resetScrollArea();
   if (window.lucide) window.lucide.createIcons();
+  const activeMobPill = document.getElementById(`mob-admin-tab-${tabName}`);
+  if (activeMobPill && typeof activeMobPill.scrollIntoView === 'function') {
+    try { activeMobPill.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch (e) {}
+  }
 }
 
 function renderNavigationChrome(viewName) {
@@ -462,6 +492,7 @@ function renderNavigationChrome(viewName) {
       { key: 'contacto', label: 'Contacto', icon: 'message-circle' }
     ];
 
+    mobileNav.classList.remove('is-admin-nav');
     mobileNav.innerHTML = mobTabs.map(tab => {
       const active = t === tab.key;
       if (tab.center) {
@@ -541,24 +572,21 @@ function renderNavigationChrome(viewName) {
     const mobAdminTabs = [
       { key: 'catalogo', label: 'Catálogo', icon: 'shopping-bag' },
       { key: 'proyectos', label: 'Proyectos', icon: 'briefcase' },
-      { key: 'pasarela', label: 'Comprobantes y Cobros', icon: 'wallet', center: true },
       { key: 'trabajos', label: 'Trabajos', icon: 'clock' },
-      { key: 'tienda', label: 'Tienda', icon: 'sliders' }
+      { key: 'contratos', label: 'Contratos', icon: 'file-signature' },
+      { key: 'pasarela', label: 'Pasarela', icon: 'wallet' },
+      { key: 'tienda', label: 'Tienda', icon: 'sliders' },
+      { key: 'portal', label: 'Portal', icon: 'globe' },
+      { key: 'seguridad', label: 'Seguridad', icon: 'shield-check' }
     ];
 
+    mobileNav.classList.toggle('is-admin-nav', Boolean(STORE_STATE.isAdminAuthenticated));
     mobileNav.innerHTML = STORE_STATE.isAdminAuthenticated ? mobAdminTabs.map(tab => {
       const active = t === tab.key;
-      if (tab.center) {
-        return `
-          <button onclick="switchAdminTab('${tab.key}')" aria-label="${tab.label}" title="${tab.label}" class="mobile-pill-center ${active ? 'is-active' : ''}">
-            <i data-lucide="${tab.icon}" class="w-5 h-5"></i>
-          </button>
-        `;
-      }
       return `
-        <button onclick="switchAdminTab('${tab.key}')" aria-label="${tab.label}" title="${tab.label}" class="mobile-pill-item ${active ? 'is-active' : ''}">
-          <i data-lucide="${tab.icon}" class="w-5 h-5"></i>
-          ${active ? `<span class="mobile-pill-dot"></span>` : ''}
+        <button id="mob-admin-tab-${tab.key}" onclick="switchAdminTab('${tab.key}')" aria-label="${tab.label}" title="${tab.label}" class="mobile-admin-pill ${active ? 'is-active' : ''}">
+          <i data-lucide="${tab.icon}" class="w-4 h-4"></i>
+          <span>${tab.label}</span>
         </button>
       `;
     }).join('') : `
@@ -616,7 +644,7 @@ function renderMobileHomeStorefront() {
   if (usdEl) usdEl.textContent = `Bs. ${Number(rates.usd).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   if (eurEl) eurEl.textContent = `EUR: Bs. ${Number(rates.eur).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-  const allItems = Array.isArray(STORE_STATE.catalog) ? STORE_STATE.catalog : [];
+  const allItems = (Array.isArray(STORE_STATE.catalog) ? STORE_STATE.catalog : []).filter(i => !i.privateLinkOnly);
   const featured = allItems.find(i => Array.isArray(i.images) && i.images.length) || allItems[0] || null;
   const featuredImg = featured && Array.isArray(featured.images) && featured.images.length
     ? normalizeExternalImageUrl(featured.images[0])
@@ -673,7 +701,9 @@ function renderMobileHomeStorefront() {
     } else {
       shelfEl.innerHTML = filtered.map(item => {
         const priced = hasFixedPrice(item);
+        const isQuoteWithPrice = Boolean(priced && item.quoteWithPrice);
         const imgs = (Array.isArray(item.images) ? item.images : []).map(normalizeExternalImageUrl);
+        const waBtn = !priced || isQuoteWithPrice;
         return `
           <article onclick="openItemDetailModal('${item.id}')" class="w-[168px] shrink-0 snap-start rounded-3xl bg-slate-900/90 border border-slate-800 p-3 flex flex-col justify-between gap-2.5 cursor-pointer">
             <div>
@@ -681,15 +711,17 @@ function renderMobileHomeStorefront() {
                 ${imgs.length
                   ? `<img src="${escapeHtml(imgs[0])}" alt="${escapeHtml(item.name)}" class="w-full h-full object-cover" />`
                   : `<i data-lucide="${escapeHtml(item.icon || 'shopping-bag')}" class="w-8 h-8 text-emerald-400"></i>`}
-                ${item.badge ? `<span class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full text-[9px] font-bold bg-slate-950/85 text-emerald-300 border border-emerald-500/30">${escapeHtml(item.badge)}</span>` : ''}
               </div>
               <h3 class="text-xs font-extrabold text-white truncate mt-2.5">${escapeHtml(item.name)}</h3>
               <p class="text-[10px] text-slate-400 truncate">${escapeHtml(item.category)}</p>
             </div>
             <div class="flex items-center justify-between gap-2 pt-1">
-              <span class="text-xs font-extrabold ${priced ? 'text-emerald-400' : 'text-amber-300'}">${priced ? `${escapeHtml(sym)}${Number(item.price).toFixed(2)}` : 'Cotizar'}</span>
-              <button type="button" onclick="event.stopPropagation(); ${priced ? `addToCart('${item.id}')` : `openItemDetailModal('${item.id}')`};" class="w-8 h-8 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold flex items-center justify-center shadow shrink-0">
-                <i data-lucide="${priced ? 'plus' : 'message-circle'}" class="w-4 h-4"></i>
+              <div class="min-w-0">
+                <span class="text-xs font-extrabold ${priced ? 'text-emerald-400' : 'text-amber-300'} block truncate">${priced ? `${escapeHtml(sym)}${Number(item.price).toFixed(2)}` : 'Cotizar'}</span>
+                ${isQuoteWithPrice ? `<span class="text-[9px] font-bold text-emerald-300 block leading-none mt-0.5">Cotizar por WhatsApp</span>` : ''}
+              </div>
+              <button type="button" onclick="event.stopPropagation(); ${waBtn ? `openDirectWhatsAppQuote('${item.id}')` : `addToCart('${item.id}')`};" title="${waBtn ? 'Consultar / Cotizar por WhatsApp' : 'Agregar al carrito'}" class="w-8 h-8 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold flex items-center justify-center shadow shrink-0">
+                <i data-lucide="${waBtn ? 'message-circle' : 'plus'}" class="w-4 h-4"></i>
               </button>
             </div>
           </article>
@@ -710,7 +742,7 @@ function renderHomeModule() {
   const activePlans = STORE_STATE.paymentPlans.filter(p => p.active !== false);
   const rates = STORE_STATE.bcvRates || loadCachedBcvRates();
 
-  setTxt('public-stat-count', STORE_STATE.catalog.length);
+  setTxt('public-stat-count', STORE_STATE.catalog.filter(i => !i.privateLinkOnly).length);
   setTxt('public-stat-plans', activePlans.length);
   setTxt('bento-bcv-usd', `Bs. ${Number(rates.usd).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
   setTxt('bento-bcv-eur', `Bs. ${Number(rates.eur).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
@@ -813,7 +845,7 @@ function renderProjectCardHtml(p) {
           </div>
         </div>
         ${previewInner}
-        ${imgs.length > 1 ? `<span class="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-slate-950/85 text-[10px] font-bold text-white border border-white/10">${imgs.length} fotos</span>` : ''}
+        ${imgs.length > 1 ? `<span class="hidden lg:inline-block absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-slate-950/85 text-[10px] font-bold text-white border border-white/10">${imgs.length} fotos</span>` : ''}
       </div>
 
       <div class="chilly-data">
@@ -914,13 +946,33 @@ function setCatalogFilter(type) {
 }
 
 function updateFilterButtonsUI() {
-  ['todos', 'producto', 'servicio'].forEach(t => {
+  ['todos', 'producto', 'servicio', 'cotizar_precio'].forEach(t => {
     const btn = document.getElementById(`filter-btn-${t}`);
     if (!btn) return;
-    btn.className = t === STORE_STATE.filterType
-      ? 'px-4 py-1.5 rounded-full text-xs font-bold bg-sky-600 text-white transition'
-      : 'px-4 py-1.5 rounded-full text-xs font-medium text-slate-300 hover:text-white transition';
+    const activeClass = t === 'cotizar_precio'
+      ? 'flex-1 sm:flex-none px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-500 text-slate-950 transition whitespace-nowrap'
+      : 'flex-1 sm:flex-none px-3.5 py-1.5 rounded-full text-xs font-bold bg-sky-600 text-white transition whitespace-nowrap';
+    const inactiveClass = t === 'cotizar_precio'
+      ? 'flex-1 sm:flex-none px-3.5 py-1.5 rounded-full text-xs font-medium text-emerald-300 hover:text-white transition whitespace-nowrap'
+      : 'flex-1 sm:flex-none px-3.5 py-1.5 rounded-full text-xs font-medium text-slate-300 hover:text-white transition whitespace-nowrap';
+    btn.className = t === STORE_STATE.filterType ? activeClass : inactiveClass;
   });
+}
+
+function openDirectWhatsAppQuote(itemId) {
+  const item = STORE_STATE.catalog.find(i => i.id === itemId);
+  if (!item) return;
+  const cfg = STORE_STATE.config;
+  const priced = hasFixedPrice(item);
+  const modeLabel = formatPurchaseModeLabel(item.purchaseMode, item.purchaseDetail);
+  const msg =
+    `¡Hola! Quisiera solicitar más información y cotizar *${item.name}* (${item.type === 'servicio' ? 'Servicio' : 'Producto'} · ${item.category}).` +
+    (modeLabel ? `\n*Modalidad:* ${modeLabel}` : '') +
+    (priced
+      ? `\n*Precio referencial:* ${cfg.currencySymbol}${Number(item.price).toFixed(2)} (Bs. ${Number(Number(item.price) * Number(STORE_STATE.bcvRates?.usd || 0)).toFixed(2)})`
+      : `\n*Precio:* A consultar`);
+  const waUrl = buildWhatsAppUrl(msg, cfg);
+  window.open(waUrl, '_blank', 'noopener');
 }
 
 function handleCatalogSearch(value) {
@@ -945,6 +997,7 @@ function renderCatalogCardHtml(item) {
   const itemPlans = getAllowedPlansForItem(item);
   const imgs = (Array.isArray(item.images) ? item.images : []).map(normalizeExternalImageUrl);
   const priced = hasFixedPrice(item);
+  const isQuoteWithPrice = Boolean(priced && item.quoteWithPrice);
   const modeLabel = formatPurchaseModeLabel(item.purchaseMode, item.purchaseDetail);
 
   const previewInner = imgs.length
@@ -955,11 +1008,13 @@ function renderCatalogCardHtml(item) {
          <span class="text-xs text-slate-300 line-clamp-2">${escapeHtml(item.description)}</span>
        </div>`;
 
-  const plansPills = priced
-    ? (itemPlans.length
-        ? itemPlans.map(p => `<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-800/90 text-sky-300 border border-slate-700">${escapeHtml(p.name)}</span>`).join('')
-        : `<span class="text-[10px] text-amber-300">Consultar modalidad</span>`)
-    : `<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Cotización / Info por WhatsApp</span>`;
+  const plansPills = isQuoteWithPrice
+    ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Precio ref. · Consultar por WhatsApp</span>`
+    : (priced
+      ? (itemPlans.length
+          ? itemPlans.map(p => `<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-800/90 text-sky-300 border border-slate-700">${escapeHtml(p.name)}</span>`).join('')
+          : `<span class="text-[10px] text-amber-300">Consultar modalidad</span>`)
+      : `<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Cotización / Info por WhatsApp</span>`);
 
   const priceBlock = priced
     ? `<div class="flex flex-wrap items-center gap-2 mt-0.5">
@@ -970,28 +1025,37 @@ function renderCatalogCardHtml(item) {
          <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-amber-500/15 text-amber-300 border border-amber-500/30">Precio a consultar</span>
        </div>`;
 
-  const actionBtns = priced
+  const actionBtns = isQuoteWithPrice
     ? `<button onclick="openItemDetailModal('${item.id}')" class="chilly-pill-btn">
          <i data-lucide="eye" class="w-3.5 h-3.5 text-sky-400"></i>
          <span>Detalle</span>
        </button>
-       <button onclick="addToCart('${item.id}', this)" title="Agregar al carrito" class="uiverse-add-btn" aria-label="Agregar al carrito">
-         <svg class="uiverse-add-icon" viewBox="0 0 576 512">
-           <path d="M0 24C0 10.7 10.7 0 24 0H69.5c22 0 41.5 12.8 50.6 32h411c26.3 0 45.5 25 38.6 50.4l-41 152.3c-8.5 31.4-37 53.3-69.5 53.3H170.7l5.4 28.5c2.2 11.3 12.1 19.5 23.6 19.5H488c13.3 0 24 10.7 24 24s-10.7 24-24 24H199.7c-34.6 0-64.3-24.6-70.7-58.5L77.4 54.5c-.7-3.8-4-6.5-7.9-6.5H24C10.7 48 0 37.3 0 24zM128 464a48 48 0 1 1 96 0 48 48 0 1 1 -96 0zm336-48a48 48 0 1 1 0 96 48 48 0 1 1 0-96zM252 160c0 11 9 20 20 20h44v44c0 11 9 20 20 20s20-9 20-20V180h44c11 0 20-9 20-20s-9-20-20-20H356V96c0-11-9-20-20-20s-20 9-20 20v44H272c-11 0-20 9-20 20z"></path>
-         </svg>
-       </button>
-       <button onclick="openPasarelaForItem('${item.id}')" class="chilly-pill-btn !bg-sky-600 hover:!bg-sky-500 flex-1">
-         <i data-lucide="wallet" class="w-3.5 h-3.5"></i>
-         <span>Adquirir</span>
-       </button>`
-    : `<button onclick="openItemDetailModal('${item.id}')" class="chilly-pill-btn">
-         <i data-lucide="eye" class="w-3.5 h-3.5 text-sky-400"></i>
-         <span>Detalle</span>
-       </button>
-       <button onclick="openQuoteModal('catalog', '${item.id}')" class="chilly-pill-btn !bg-[#25D366] hover:!bg-[#1ebe5d] !text-slate-950 flex-1">
+       <button onclick="openDirectWhatsAppQuote('${item.id}')" class="chilly-pill-btn !bg-[#25D366] hover:!bg-[#1ebe5d] !text-slate-950 flex-1">
          <i data-lucide="message-circle" class="w-3.5 h-3.5"></i>
-         <span>Pedir Info / Cotizar</span>
-       </button>`;
+         <span>Cotizar · ${escapeHtml(cfg.currencySymbol)}${Number(item.price).toFixed(2)}</span>
+       </button>`
+    : (priced
+      ? `<button onclick="openItemDetailModal('${item.id}')" class="chilly-pill-btn">
+           <i data-lucide="eye" class="w-3.5 h-3.5 text-sky-400"></i>
+           <span>Detalle</span>
+         </button>
+         <button onclick="addToCart('${item.id}', this)" title="Agregar al carrito" class="uiverse-add-btn" aria-label="Agregar al carrito">
+           <svg class="uiverse-add-icon" viewBox="0 0 576 512">
+             <path d="M0 24C0 10.7 10.7 0 24 0H69.5c22 0 41.5 12.8 50.6 32h411c26.3 0 45.5 25 38.6 50.4l-41 152.3c-8.5 31.4-37 53.3-69.5 53.3H170.7l5.4 28.5c2.2 11.3 12.1 19.5 23.6 19.5H488c13.3 0 24 10.7 24 24s-10.7 24-24 24H199.7c-34.6 0-64.3-24.6-70.7-58.5L77.4 54.5c-.7-3.8-4-6.5-7.9-6.5H24C10.7 48 0 37.3 0 24zM128 464a48 48 0 1 1 96 0 48 48 0 1 1 -96 0zm336-48a48 48 0 1 1 0 96 48 48 0 1 1 0-96zM252 160c0 11 9 20 20 20h44v44c0 11 9 20 20 20s20-9 20-20V180h44c11 0 20-9 20-20s-9-20-20-20H356V96c0-11-9-20-20-20s-20 9-20 20v44H272c-11 0-20 9-20 20z"></path>
+           </svg>
+         </button>
+         <button onclick="openPasarelaForItem('${item.id}')" class="chilly-pill-btn !bg-sky-600 hover:!bg-sky-500 flex-1">
+           <i data-lucide="wallet" class="w-3.5 h-3.5"></i>
+           <span>Adquirir</span>
+         </button>`
+      : `<button onclick="openItemDetailModal('${item.id}')" class="chilly-pill-btn">
+           <i data-lucide="eye" class="w-3.5 h-3.5 text-sky-400"></i>
+           <span>Detalle</span>
+         </button>
+         <button onclick="openDirectWhatsAppQuote('${item.id}')" class="chilly-pill-btn !bg-[#25D366] hover:!bg-[#1ebe5d] !text-slate-950 flex-1">
+           <i data-lucide="message-circle" class="w-3.5 h-3.5"></i>
+           <span>Pedir Info / Cotizar</span>
+         </button>`);
 
   return `
     <article class="chilly-main">
@@ -1004,7 +1068,7 @@ function renderCatalogCardHtml(item) {
           </div>
         </div>
         ${previewInner}
-        ${imgs.length > 1 ? `<span class="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-slate-950/85 text-[10px] font-bold text-white border border-white/10">${imgs.length} fotos</span>` : ''}
+        ${imgs.length > 1 ? `<span class="hidden lg:inline-block absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-slate-950/85 text-[10px] font-bold text-white border border-white/10">${imgs.length} fotos</span>` : ''}
       </div>
 
       <div class="chilly-data">
@@ -1036,9 +1100,13 @@ function renderCatalog() {
   if (!grid) return;
 
   const filtered = STORE_STATE.catalog.filter(item => {
+    if (item.privateLinkOnly) return false;
     const matchesCatalog = STORE_STATE.filterSalesCatalog === 'todos' || item.salesCatalogId === STORE_STATE.filterSalesCatalog;
     const matchesCategory = STORE_STATE.filterCategory === 'todas' || item.category === STORE_STATE.filterCategory;
-    const matchesType = STORE_STATE.filterType === 'todos' || item.type === STORE_STATE.filterType;
+    const matchesType = STORE_STATE.filterType === 'todos'
+      || (STORE_STATE.filterType === 'cotizar_precio'
+        ? Boolean(item.quoteWithPrice && hasFixedPrice(item))
+        : item.type === STORE_STATE.filterType);
     const matchesSearch = !STORE_STATE.searchQuery ||
       item.name.toLowerCase().includes(STORE_STATE.searchQuery) ||
       item.category.toLowerCase().includes(STORE_STATE.searchQuery) ||
@@ -1120,6 +1188,11 @@ function clearCart() {
 
 function getAllPrivateTagsInCatalog() {
   const set = new Set(['Propio', 'Externo']);
+  const savedPresets = Array.isArray(STORE_STATE.config?.privateTagPresets) ? STORE_STATE.config.privateTagPresets : [];
+  savedPresets.forEach(t => {
+    const clean = String(t || '').trim();
+    if (clean) set.add(clean);
+  });
   (STORE_STATE.catalog || []).forEach(item => {
     if (Array.isArray(item.privateTags)) {
       item.privateTags.forEach(t => {
@@ -1129,6 +1202,104 @@ function getAllPrivateTagsInCatalog() {
     }
   });
   return Array.from(set);
+}
+
+function savePrivateTagPresets(tags) {
+  const cleanTags = Array.from(new Set(
+    (tags || [])
+      .map(t => String(t || '').trim())
+      .filter(t => t && !['propio', 'externo'].includes(t.toLowerCase()))
+  ));
+  STORE_STATE.config = { ...STORE_STATE.config, privateTagPresets: cleanTags };
+  saveToStorage(STORE_STORAGE_KEYS.CONFIG, STORE_STATE.config);
+}
+
+function renderAdminPrivateTagsChecklist(selectedTags = null) {
+  const box = document.getElementById('item-private-tags-checklist');
+  if (!box) return;
+
+  const activeSet = new Set(
+    (selectedTags !== null
+      ? selectedTags
+      : Array.from(document.querySelectorAll('input[name="item-private-tag"]:checked')).map(cb => cb.value)
+    ).map(t => String(t).trim().toLowerCase())
+  );
+
+  const allTags = getAllPrivateTagsInCatalog();
+  box.innerHTML = allTags.map((tag, idx) => {
+    const isChecked = activeSet.has(tag.toLowerCase());
+    const isBuiltIn = ['propio', 'externo'].includes(tag.toLowerCase());
+    const accentClass = tag.toLowerCase() === 'externo' ? 'accent-amber-500' : 'accent-purple-500';
+    return `
+      <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border ${isChecked ? 'border-purple-400/70 bg-purple-500/10' : 'border-slate-700'} text-xs text-slate-200 cursor-pointer select-none">
+        <input type="checkbox" name="item-private-tag" value="${escapeHtml(tag)}" ${isChecked ? 'checked' : ''} class="${accentClass} w-3.5 h-3.5 rounded" />
+        <span>${escapeHtml(tag)}</span>
+        ${!isBuiltIn ? `<button type="button" onclick="event.preventDefault(); removePrivateTagPreset(${idx})" title="Quitar de sugerencias" class="text-rose-400 hover:text-rose-300 font-bold ml-1">&times;</button>` : ''}
+      </label>
+    `;
+  }).join('');
+}
+
+function addCustomPrivateTagPreset() {
+  const input = document.getElementById('item-private-tags-custom');
+  if (!input) return;
+  const entered = input.value.split(',').map(t => t.trim()).filter(Boolean);
+  if (!entered.length) return;
+
+  const currentChecked = Array.from(document.querySelectorAll('input[name="item-private-tag"]:checked')).map(cb => cb.value.trim());
+  const existingPresets = Array.isArray(STORE_STATE.config?.privateTagPresets) ? STORE_STATE.config.privateTagPresets : [];
+  savePrivateTagPresets([...existingPresets, ...entered]);
+  input.value = '';
+  renderAdminPrivateTagsChecklist([...currentChecked, ...entered]);
+  showToast(`Etiqueta(s) agregada(s) al checklist: ${entered.join(', ')}`);
+}
+
+function removePrivateTagPreset(index) {
+  const all = getAllPrivateTagsInCatalog();
+  const target = all[index];
+  if (!target || ['propio', 'externo'].includes(target.toLowerCase())) return;
+  const presets = (Array.isArray(STORE_STATE.config?.privateTagPresets) ? STORE_STATE.config.privateTagPresets : [])
+    .filter(t => t.toLowerCase() !== target.toLowerCase());
+  savePrivateTagPresets(presets);
+  const currentChecked = Array.from(document.querySelectorAll('input[name="item-private-tag"]:checked'))
+    .map(cb => cb.value.trim())
+    .filter(t => t.toLowerCase() !== target.toLowerCase());
+  renderAdminPrivateTagsChecklist(currentChecked);
+}
+
+function updateItemProfitPreview() {
+  const preview = document.getElementById('item-profit-preview');
+  const priceEl = document.getElementById('item-price');
+  const noPriceCb = document.getElementById('item-price-on-request');
+  const costEl = document.getElementById('item-cost-price');
+  if (!preview || !priceEl || !costEl) return;
+
+  const sym = STORE_STATE.config?.currencySymbol || '$';
+  const usdRate = STORE_STATE.bcvRates?.usd || 0;
+  const sellVal = parseFloat(priceEl.value);
+  const costVal = parseFloat(costEl.value);
+  const hasSell = !(noPriceCb && noPriceCb.checked) && Number.isFinite(sellVal);
+  const hasCost = Number.isFinite(costVal) && costVal >= 0;
+
+  if (!hasCost) {
+    preview.className = 'px-3.5 py-2 rounded-xl bg-slate-900/90 border border-slate-800 text-xs text-slate-400';
+    preview.textContent = 'Sin costo registrado (venta directa)';
+    return;
+  }
+
+  if (!hasSell) {
+    preview.className = 'px-3.5 py-2 rounded-xl bg-slate-900/90 border border-amber-500/30 text-xs text-amber-300';
+    preview.textContent = `Costo registrado: ${sym}${costVal.toFixed(2)} — ingresa precio de venta para ver ganancia`;
+    return;
+  }
+
+  const profit = sellVal - costVal;
+  const markup = costVal > 0 ? ((profit / costVal) * 100) : 100;
+  const sign = profit >= 0 ? '+' : '-';
+  preview.className = profit >= 0
+    ? 'px-3.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-xs text-emerald-300 font-bold'
+    : 'px-3.5 py-2 rounded-xl bg-rose-500/15 border border-rose-500/35 text-xs text-rose-300 font-bold';
+  preview.innerHTML = `Tu ganancia: <strong>${sign}${escapeHtml(sym)}${Math.abs(profit).toFixed(2)}</strong> (${profit >= 0 ? '+' : ''}${markup.toFixed(0)}%)${usdRate > 0 ? ` · ${formatBs(Math.abs(profit), usdRate)}` : ''}`;
 }
 
 function doesCatalogItemMatchCoupon(catItem, coupon) {
@@ -2118,6 +2289,11 @@ async function confirmCheckoutToWhatsApp(e) {
   const jobCode = `TRB-${nextNum}`;
   const accessPin = String(Math.floor(1000 + Math.random() * 9000));
   const serviceTitle = items.map(i => `${i.qty}x ${i.name}`).join(', ');
+  const costTotal = items.reduce((s, i) => {
+    const catItem = (STORE_STATE.catalog || []).find(c => c.id === i.id);
+    const unitCost = catItem && catItem.costPrice !== null && catItem.costPrice !== undefined ? Number(catItem.costPrice) : 0;
+    return s + (unitCost * Number(i.qty || 1));
+  }, 0);
   const newJobId = 'job-' + Date.now();
 
   const newJob = {
@@ -2133,6 +2309,7 @@ async function confirmCheckoutToWhatsApp(e) {
     status: 'Esperando abono',
     paymentMode: planLine,
     totalAmount: Number(total.toFixed(2)),
+    costTotal: Number(costTotal.toFixed(2)),
     paidAmount: 0,
     notes: 'Pedido registrado desde la Tienda. Esperando confirmación de pago por el administrador.',
     deliverables: []
@@ -2303,6 +2480,8 @@ function switchAdminTab(tabName, shouldResetScroll = true) {
   if (tabName === 'catalogo') {
     renderAdminItemPlansCheckboxes();
     renderAdminItemAccountsSelector();
+    renderAdminPrivateTagsChecklist();
+    updateItemProfitPreview();
   }
   if (tabName === 'trabajos') {
     renderAdminJobsList();
@@ -2327,6 +2506,10 @@ function switchAdminTab(tabName, shouldResetScroll = true) {
   }
   if (shouldResetScroll) resetScrollArea();
   if (window.lucide) window.lucide.createIcons();
+  const activeMobPill = document.getElementById(`mob-admin-tab-${tabName}`);
+  if (activeMobPill && typeof activeMobPill.scrollIntoView === 'function') {
+    try { activeMobPill.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch (e) {}
+  }
 }
 
 function togglePasswordVisibility(inputId, iconId) {
@@ -2543,6 +2726,8 @@ function renderAdminView(options = {}) {
   if (!preserveForms) {
     renderAdminItemPlansCheckboxes();
     renderAdminItemAccountsSelector();
+    renderAdminPrivateTagsChecklist();
+    updateItemProfitPreview();
   }
   renderAdminCatalogList();
   renderAdminProjectsList();
@@ -2648,7 +2833,7 @@ function renderAdminItemAccountsSelector(selectedDefaultId = null, selectedAllow
   }).join('');
 }
 
-// --- Admin Clasificación: Catálogos de Ventas y Categorías ---
+// --- Admin Clasificación: Catálogos de Ventas y Categorías (Edición y Eliminación Inteligente) ---
 function renderAdminClassificationUI() {
   const scList = document.getElementById('admin-sales-catalogs-list');
   const catList = document.getElementById('admin-categories-list');
@@ -2656,21 +2841,31 @@ function renderAdminClassificationUI() {
   const itemCatSel = document.getElementById('item-category');
 
   if (scList) {
-    scList.innerHTML = STORE_STATE.salesCatalogs.map(sc => `
-      <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
-        <span>${escapeHtml(sc.name)}</span>
-        ${STORE_STATE.salesCatalogs.length > 1 ? `<button type="button" onclick="deleteSalesCatalog('${sc.id}')" class="text-rose-400 hover:text-rose-300 font-bold">&times;</button>` : ''}
-      </span>
-    `).join('');
+    scList.innerHTML = STORE_STATE.salesCatalogs.map((sc, idx) => {
+      const count = STORE_STATE.catalog.filter(i => i.salesCatalogId === sc.id).length;
+      return `
+        <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
+          <span>${escapeHtml(sc.name)}</span>
+          <span class="text-[10px] text-slate-400">(${count})</span>
+          <button type="button" onclick="openClassificationModal('salesCatalog', ${idx}, 'edit')" title="Editar nombre" class="text-sky-400 hover:text-sky-300 font-bold px-1">✎</button>
+          <button type="button" onclick="openClassificationModal('salesCatalog', ${idx}, 'delete')" title="Eliminar y reasignar" class="text-rose-400 hover:text-rose-300 font-bold px-0.5">&times;</button>
+        </span>
+      `;
+    }).join('');
   }
 
   if (catList) {
-    catList.innerHTML = STORE_STATE.categories.map(cat => `
-      <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
-        <span>${escapeHtml(cat)}</span>
-        ${STORE_STATE.categories.length > 1 ? `<button type="button" onclick="deleteCategory('${escapeHtml(cat)}')" class="text-rose-400 hover:text-rose-300 font-bold">&times;</button>` : ''}
-      </span>
-    `).join('');
+    catList.innerHTML = STORE_STATE.categories.map((cat, idx) => {
+      const count = STORE_STATE.catalog.filter(i => i.category === cat).length;
+      return `
+        <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
+          <span>${escapeHtml(cat)}</span>
+          <span class="text-[10px] text-slate-400">(${count})</span>
+          <button type="button" onclick="openClassificationModal('category', ${idx}, 'edit')" title="Editar nombre" class="text-sky-400 hover:text-sky-300 font-bold px-1">✎</button>
+          <button type="button" onclick="openClassificationModal('category', ${idx}, 'delete')" title="Eliminar y reasignar" class="text-rose-400 hover:text-rose-300 font-bold px-0.5">&times;</button>
+        </span>
+      `;
+    }).join('');
   }
 
   if (itemScSel && document.activeElement !== itemScSel) {
@@ -2690,6 +2885,297 @@ function renderAdminClassificationUI() {
   }
 }
 
+function closeClassificationModal() {
+  const modal = document.getElementById('admin-classification-modal');
+  if (modal) modal.classList.add('hidden');
+  STORE_STATE.classificationModalState = null;
+}
+
+function openClassificationModal(kind, index, mode) {
+  const isSc = kind === 'salesCatalog';
+  const targetObj = isSc ? STORE_STATE.salesCatalogs[index] : null;
+  const targetCat = !isSc ? STORE_STATE.categories[index] : null;
+  if ((isSc && !targetObj) || (!isSc && !targetCat)) return;
+
+  STORE_STATE.classificationModalState = {
+    kind,
+    mode,
+    targetId: isSc ? targetObj.id : targetCat,
+    targetName: isSc ? targetObj.name : targetCat
+  };
+  renderClassificationModalBody();
+  document.getElementById('admin-classification-modal')?.classList.remove('hidden');
+}
+
+function renderClassificationModalBody() {
+  const state = STORE_STATE.classificationModalState;
+  const kickerEl = document.getElementById('cls-modal-kicker');
+  const titleEl = document.getElementById('cls-modal-title');
+  const bodyEl = document.getElementById('cls-modal-body');
+  if (!state || !bodyEl) return;
+
+  const isSc = state.kind === 'salesCatalog';
+  const affectedItems = STORE_STATE.catalog.filter(i =>
+    isSc ? i.salesCatalogId === state.targetId : i.category === state.targetName
+  );
+
+  if (state.mode === 'edit') {
+    if (kickerEl) kickerEl.textContent = isSc ? 'Editar Catálogo de Ventas' : 'Editar Categoría';
+    if (titleEl) titleEl.textContent = state.targetName;
+    bodyEl.innerHTML = `
+      <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800 text-xs text-slate-300">
+        Hay <strong class="text-sky-300">${affectedItems.length}</strong> producto(s)/servicio(s) asociados. Al guardar el nuevo nombre, todos se actualizarán automáticamente.
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-300 mb-1.5">Nuevo nombre:</label>
+        <input id="cls-edit-name-input" type="text" value="${escapeHtml(state.targetName)}" class="w-full bg-slate-900 text-white text-sm px-3.5 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:border-sky-400" />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeClassificationModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Cancelar</button>
+        <button type="button" onclick="confirmClassificationEdit()" class="px-5 py-2 rounded-xl bg-astro-gradient text-white text-xs font-extrabold">Guardar Cambio</button>
+      </div>
+    `;
+    return;
+  }
+
+  // Modo 'delete': Reasignación inteligente si hay productos/servicios afectados
+  if (kickerEl) kickerEl.textContent = isSc ? 'Eliminar Catálogo de Ventas' : 'Eliminar Categoría';
+  if (titleEl) titleEl.textContent = `Eliminar "${state.targetName}"`;
+
+  const otherSalesCatalogs = STORE_STATE.salesCatalogs.filter(sc => sc.id !== state.targetId);
+  const otherCategories = STORE_STATE.categories.filter(cat => cat !== state.targetName);
+  const primaryList = isSc ? otherSalesCatalogs : otherCategories;
+  const needsPrimary = affectedItems.length > 0 || (isSc ? STORE_STATE.salesCatalogs.length <= 1 : STORE_STATE.categories.length <= 1);
+
+  bodyEl.innerHTML = `
+    ${affectedItems.length > 0 ? `
+      <div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/35 space-y-2">
+        <div class="text-xs font-extrabold text-amber-300">
+          ${affectedItems.length} producto(s)/servicio(s) quedarán sin ${isSc ? 'catálogo' : 'categoría'}:
+        </div>
+        <div class="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+          ${affectedItems.map(it => `
+            <div class="px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-800 flex items-center justify-between gap-2 text-xs">
+              <span class="font-bold text-white truncate">${escapeHtml(it.name)}</span>
+              <span class="text-[10px] text-slate-400 shrink-0">${escapeHtml(it.type)} · ${escapeHtml(it.category)}</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    ` : `
+      <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800 text-xs text-slate-300">
+        No hay productos ni servicios vinculados a "${escapeHtml(state.targetName)}".
+        ${!primaryList.length ? '<div class="text-amber-300 font-semibold mt-1">Debes agregar otro antes de eliminar el único existente.</div>' : ''}
+      </div>
+    `}
+
+    ${needsPrimary ? `
+      <div class="space-y-3 p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800">
+        <div>
+          <label class="block text-xs font-bold text-sky-300 mb-1">
+            ${isSc ? 'Reasignar productos al Catálogo de Ventas *' : 'Reasignar productos a la Categoría *'}
+          </label>
+          <select id="cls-reassign-primary" class="w-full bg-slate-950 text-white text-xs px-3 py-2.5 rounded-xl border border-slate-700">
+            ${isSc
+              ? (otherSalesCatalogs.length
+                  ? otherSalesCatalogs.map(sc => `<option value="${sc.id}">${escapeHtml(sc.name)}</option>`).join('')
+                  : `<option value="">-- Crea un nuevo catálogo abajo --</option>`)
+              : (otherCategories.length
+                  ? otherCategories.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')
+                  : `<option value="">-- Crea una nueva categoría abajo --</option>`)}
+          </select>
+        </div>
+
+        ${affectedItems.length > 0 ? `
+          <div>
+            <label class="block text-[11px] font-bold text-slate-300 mb-1">
+              ${isSc ? 'También cambiar su Categoría (opcional):' : 'También cambiar su Catálogo de Ventas (opcional):'}
+            </label>
+            <select id="cls-reassign-secondary" class="w-full bg-slate-950 text-white text-xs px-3 py-2 rounded-xl border border-slate-700">
+              <option value="">-- Mantener el actual de cada producto --</option>
+              ${isSc
+                ? STORE_STATE.categories.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')
+                : STORE_STATE.salesCatalogs.map(sc => `<option value="${sc.id}">${escapeHtml(sc.name)}</option>`).join('')}
+            </select>
+          </div>
+        ` : ''}
+
+        <div class="pt-2 border-t border-slate-800 space-y-2">
+          <div class="text-[11px] font-bold text-emerald-300">O agrega uno nuevo aquí mismo para reasignar:</div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="cls-inline-sc-input" type="text" placeholder="Nuevo catálogo de ventas..." class="flex-1 bg-slate-950 text-white text-xs px-3 py-2 rounded-xl border border-slate-700" />
+            <button type="button" onclick="addClassificationInlineFromModal('salesCatalog')" class="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shrink-0">+ Agregar Catálogo</button>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="cls-inline-cat-input" type="text" placeholder="Nueva categoría..." class="flex-1 bg-slate-950 text-white text-xs px-3 py-2 rounded-xl border border-slate-700" />
+            <button type="button" onclick="addClassificationInlineFromModal('category')" class="px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold shrink-0">+ Agregar Categoría</button>
+          </div>
+        </div>
+      </div>
+    ` : ''}
+
+    <div class="flex justify-end gap-2 pt-2">
+      <button type="button" onclick="closeClassificationModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Cancelar</button>
+      <button type="button" onclick="confirmClassificationDelete()" class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold">
+        ${affectedItems.length > 0 ? 'Eliminar y Reasignar' : 'Confirmar Eliminación'}
+      </button>
+    </div>
+  `;
+}
+
+function addClassificationInlineFromModal(inlineKind) {
+  const state = STORE_STATE.classificationModalState;
+  if (!state) return;
+
+  if (inlineKind === 'salesCatalog') {
+    const inp = document.getElementById('cls-inline-sc-input');
+    const name = inp ? inp.value.trim() : '';
+    if (!name) return;
+    if (STORE_STATE.salesCatalogs.some(sc => sc.name.toLowerCase() === name.toLowerCase())) {
+      showToast('Ese catálogo ya existe', 'error');
+      return;
+    }
+    const created = { id: 'cat-' + Date.now(), name, description: '' };
+    STORE_STATE.salesCatalogs.push(created);
+    saveToStorage(STORE_STORAGE_KEYS.SALES_CATALOGS, STORE_STATE.salesCatalogs);
+    renderAdminClassificationUI();
+    renderClassificationModalBody();
+    const pri = document.getElementById('cls-reassign-primary');
+    const sec = document.getElementById('cls-reassign-secondary');
+    if (state.kind === 'salesCatalog' && pri) pri.value = created.id;
+    else if (state.kind === 'category' && sec) sec.value = created.id;
+    showToast(`Catálogo "${name}" agregado`);
+  } else {
+    const inp = document.getElementById('cls-inline-cat-input');
+    const name = inp ? inp.value.trim() : '';
+    if (!name) return;
+    if (STORE_STATE.categories.some(c => c.toLowerCase() === name.toLowerCase())) {
+      showToast('Esa categoría ya existe', 'error');
+      return;
+    }
+    STORE_STATE.categories.push(name);
+    saveToStorage(STORE_STORAGE_KEYS.CATEGORIES, STORE_STATE.categories);
+    renderAdminClassificationUI();
+    renderClassificationModalBody();
+    const pri = document.getElementById('cls-reassign-primary');
+    const sec = document.getElementById('cls-reassign-secondary');
+    if (state.kind === 'category' && pri) pri.value = name;
+    else if (state.kind === 'salesCatalog' && sec) sec.value = name;
+    showToast(`Categoría "${name}" agregada`);
+  }
+}
+
+function confirmClassificationEdit() {
+  const state = STORE_STATE.classificationModalState;
+  if (!state) return;
+  const newName = (document.getElementById('cls-edit-name-input')?.value || '').trim();
+  if (!newName) {
+    showToast('Ingresa un nombre válido', 'error');
+    return;
+  }
+
+  if (state.kind === 'salesCatalog') {
+    const sc = STORE_STATE.salesCatalogs.find(x => x.id === state.targetId);
+    if (!sc) return;
+    sc.name = newName;
+    saveToStorage(STORE_STORAGE_KEYS.SALES_CATALOGS, STORE_STATE.salesCatalogs);
+  } else {
+    const oldName = state.targetName;
+    if (oldName !== newName && STORE_STATE.categories.some(c => c.toLowerCase() === newName.toLowerCase())) {
+      showToast('Ya existe otra categoría con ese nombre', 'error');
+      return;
+    }
+    STORE_STATE.categories = STORE_STATE.categories.map(c => (c === oldName ? newName : c));
+    STORE_STATE.catalog = STORE_STATE.catalog.map(item =>
+      item.category === oldName ? { ...item, category: newName } : item
+    );
+    STORE_STATE.coupons = STORE_STATE.coupons.map(cp => {
+      if (cp.scopeType === 'categories' && Array.isArray(cp.scopeValues)) {
+        return { ...cp, scopeValues: Array.from(new Set(cp.scopeValues.map(v => (v === oldName ? newName : v)))) };
+      }
+      return cp;
+    });
+    if (STORE_STATE.filterCategory === oldName) STORE_STATE.filterCategory = newName;
+    if (MOBILE_HOME_CAT_FILTER === oldName) MOBILE_HOME_CAT_FILTER = newName;
+    saveToStorage(STORE_STORAGE_KEYS.CATEGORIES, STORE_STATE.categories);
+    saveToStorage(STORE_STORAGE_KEYS.CATALOG, STORE_STATE.catalog);
+    saveToStorage(STORE_STORAGE_KEYS.COUPONS, STORE_STATE.coupons);
+  }
+
+  closeClassificationModal();
+  renderAdminClassificationUI();
+  renderAdminCatalogList();
+  renderAdminCouponsList();
+  showToast('Nombre actualizado en el catálogo y productos');
+}
+
+function confirmClassificationDelete() {
+  const state = STORE_STATE.classificationModalState;
+  if (!state) return;
+  const isSc = state.kind === 'salesCatalog';
+  const affectedItems = STORE_STATE.catalog.filter(i =>
+    isSc ? i.salesCatalogId === state.targetId : i.category === state.targetName
+  );
+  const remainingCount = isSc
+    ? STORE_STATE.salesCatalogs.filter(sc => sc.id !== state.targetId).length
+    : STORE_STATE.categories.filter(c => c !== state.targetName).length;
+
+  const primaryVal = document.getElementById('cls-reassign-primary')?.value || '';
+  const secondaryVal = document.getElementById('cls-reassign-secondary')?.value || '';
+
+  if (remainingCount === 0 || (affectedItems.length > 0 && !primaryVal)) {
+    showToast(`Selecciona o agrega ${isSc ? 'un nuevo catálogo' : 'una nueva categoría'} para reasignar antes de eliminar`, 'error');
+    return;
+  }
+
+  if (isSc) {
+    if (affectedItems.length > 0) {
+      STORE_STATE.catalog = STORE_STATE.catalog.map(item => {
+        if (item.salesCatalogId !== state.targetId) return item;
+        return {
+          ...item,
+          salesCatalogId: primaryVal,
+          category: secondaryVal || item.category
+        };
+      });
+      saveToStorage(STORE_STORAGE_KEYS.CATALOG, STORE_STATE.catalog);
+    }
+    STORE_STATE.salesCatalogs = STORE_STATE.salesCatalogs.filter(c => c.id !== state.targetId);
+    if (STORE_STATE.filterSalesCatalog === state.targetId) STORE_STATE.filterSalesCatalog = 'todos';
+    saveToStorage(STORE_STORAGE_KEYS.SALES_CATALOGS, STORE_STATE.salesCatalogs);
+  } else {
+    const oldName = state.targetName;
+    if (affectedItems.length > 0) {
+      STORE_STATE.catalog = STORE_STATE.catalog.map(item => {
+        if (item.category !== oldName) return item;
+        return {
+          ...item,
+          category: primaryVal,
+          salesCatalogId: secondaryVal || item.salesCatalogId
+        };
+      });
+      STORE_STATE.coupons = STORE_STATE.coupons.map(cp => {
+        if (cp.scopeType === 'categories' && Array.isArray(cp.scopeValues)) {
+          return { ...cp, scopeValues: Array.from(new Set(cp.scopeValues.map(v => (v === oldName ? primaryVal : v)))) };
+        }
+        return cp;
+      });
+      saveToStorage(STORE_STORAGE_KEYS.CATALOG, STORE_STATE.catalog);
+      saveToStorage(STORE_STORAGE_KEYS.COUPONS, STORE_STATE.coupons);
+    }
+    STORE_STATE.categories = STORE_STATE.categories.filter(c => c !== oldName);
+    if (STORE_STATE.filterCategory === oldName) STORE_STATE.filterCategory = 'todas';
+    if (MOBILE_HOME_CAT_FILTER === oldName) MOBILE_HOME_CAT_FILTER = 'todas';
+    saveToStorage(STORE_STORAGE_KEYS.CATEGORIES, STORE_STATE.categories);
+  }
+
+  closeClassificationModal();
+  renderAdminClassificationUI();
+  renderAdminCatalogList();
+  renderAdminCouponsList();
+  showToast(affectedItems.length > 0 ? 'Eliminado y productos reasignados correctamente' : 'Eliminado correctamente');
+}
+
 function handleAddSalesCatalog(e) {
   e.preventDefault();
   const input = document.getElementById('new-sales-catalog-name');
@@ -2703,11 +3189,8 @@ function handleAddSalesCatalog(e) {
 }
 
 function deleteSalesCatalog(id) {
-  if (STORE_STATE.salesCatalogs.length <= 1) return;
-  STORE_STATE.salesCatalogs = STORE_STATE.salesCatalogs.filter(c => c.id !== id);
-  saveToStorage(STORE_STORAGE_KEYS.SALES_CATALOGS, STORE_STATE.salesCatalogs);
-  renderAdminClassificationUI();
-  showToast('Catálogo eliminado');
+  const idx = STORE_STATE.salesCatalogs.findIndex(c => c.id === id);
+  if (idx !== -1) openClassificationModal('salesCatalog', idx, 'delete');
 }
 
 function handleAddCategory(e) {
@@ -2723,11 +3206,8 @@ function handleAddCategory(e) {
 }
 
 function deleteCategory(name) {
-  if (STORE_STATE.categories.length <= 1) return;
-  STORE_STATE.categories = STORE_STATE.categories.filter(c => c !== name);
-  saveToStorage(STORE_STORAGE_KEYS.CATEGORIES, STORE_STATE.categories);
-  renderAdminClassificationUI();
-  showToast('Categoría eliminada');
+  const idx = STORE_STATE.categories.indexOf(name);
+  if (idx !== -1) openClassificationModal('category', idx, 'delete');
 }
 
 function renderAdminCatalogList() {
@@ -2747,6 +3227,8 @@ function renderAdminCatalogList() {
       })
       .filter(Boolean);
     const priced = hasFixedPrice(item);
+    const hasCost = item.costPrice !== null && item.costPrice !== undefined && Number.isFinite(Number(item.costPrice));
+    const profit = (priced && hasCost) ? (Number(item.price) - Number(item.costPrice)) : null;
     const modeLabel = formatPurchaseModeLabel(item.purchaseMode, item.purchaseDetail);
 
     return `
@@ -2758,20 +3240,26 @@ function renderAdminCatalogList() {
             ${priced
               ? `<span class="text-emerald-400 font-extrabold text-sm">${escapeHtml(STORE_STATE.config.currencySymbol)}${Number(item.price).toFixed(2)}</span>`
               : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">A consultar / Cotizar</span>`}
+            ${hasCost ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-amber-300 border border-amber-500/30">Costo: ${escapeHtml(STORE_STATE.config.currencySymbol)}${Number(item.costPrice).toFixed(2)}</span>` : ''}
+            ${profit !== null ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold ${profit >= 0 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-rose-500/20 text-rose-300 border border-rose-500/30'}">Ganancia: ${profit >= 0 ? '+' : '-'}${escapeHtml(STORE_STATE.config.currencySymbol)}${Math.abs(profit).toFixed(2)}</span>` : ''}
+            ${item.costSource ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/25">Origen: ${escapeHtml(item.costSource)}</span>` : ''}
             ${modeLabel ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/20 text-purple-200 border border-purple-500/30">${escapeHtml(modeLabel)}</span>` : ''}
+            ${item.quoteWithPrice && priced ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Cotizar con Precio (WhatsApp)</span>` : ''}
+            ${item.privateLinkOnly ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30">Solo Enlace Cliente</span>` : ''}
             ${Array.isArray(item.privateTags) && item.privateTags.length ? item.privateTags.map(t => `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">🔒 ${escapeHtml(t)}</span>`).join('') : ''}
           </div>
           <p class="text-xs text-slate-400 mt-0.5">${escapeHtml(getSalesCatalogName(item.salesCatalogId))} · ${escapeHtml(item.category)} · ${escapeHtml(item.description)}</p>
           ${item.details ? `<p class="text-[11px] text-slate-300 bg-slate-950/80 border border-slate-800 rounded-xl p-2 mt-1.5 whitespace-pre-line">${escapeHtml(item.details)}</p>` : ''}
           <div class="flex flex-wrap gap-1.5 mt-1.5">
-            ${priced
+            ${priced && !item.quoteWithPrice
               ? planNames.map(n => `<span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 text-[10px] font-semibold">${escapeHtml(n)}</span>`).join('')
               : `<span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px] font-semibold">Cotización / Info vía WhatsApp</span>`}
             ${defaultAcc ? `<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-bold">Pago predeterminado: ${escapeHtml(defaultAcc.alias || `${defaultAcc.method} ${defaultAcc.bank}`)}</span>` : ''}
             ${specificAccNames.length ? `<span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">Cuentas asignadas: ${escapeHtml(specificAccNames.join(', '))}</span>` : ''}
           </div>
         </div>
-        <div class="flex gap-2 shrink-0">
+        <div class="flex flex-wrap gap-2 shrink-0">
+          <button onclick="shareCatalogItemLink('${item.id}')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30">Compartir Link</button>
           <button onclick="editCatalogItem('${item.id}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-sky-300">Editar</button>
           <button onclick="deleteCatalogItem('${item.id}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-500/15 text-rose-300">Eliminar</button>
         </div>
@@ -2780,17 +3268,101 @@ function renderAdminCatalogList() {
   }).join('');
 }
 
+function getPublicItemShareUrl(itemId) {
+  const base = (typeof window !== 'undefined' && window.location && window.location.origin.startsWith('http'))
+    ? `${window.location.origin}/`
+    : 'https://creative-store.mm913346.workers.dev/';
+  return `${base}?item=${encodeURIComponent(itemId)}`;
+}
+
+async function copyShareItemUrl(url) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(url);
+      showToast('Enlace del producto copiado al portapapeles');
+      return;
+    }
+  } catch (e) {}
+  const inp = document.getElementById('share-item-url-input');
+  if (inp) {
+    inp.select();
+    try { document.execCommand('copy'); } catch (e) {}
+  }
+  showToast('Enlace listo para compartir');
+}
+
+async function shareCatalogItemLink(itemId) {
+  const item = STORE_STATE.catalog.find(i => i.id === itemId);
+  if (!item) return;
+  const cfg = STORE_STATE.config;
+  const url = getPublicItemShareUrl(item.id);
+  const priced = hasFixedPrice(item);
+  const sym = cfg.currencySymbol || '$';
+  const priceTxt = priced ? `${sym}${Number(item.price).toFixed(2)}` : 'A consultar';
+  const waMsg = `Hola! Aquí tienes el enlace directo de *${item.name}* (${priceTxt}):\n${url}`;
+  const waHref = `https://wa.me/?text=${encodeURIComponent(waMsg)}`;
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try { await navigator.clipboard.writeText(url); } catch (e) {}
+  }
+
+  const kickerEl = document.getElementById('cls-modal-kicker');
+  const titleEl = document.getElementById('cls-modal-title');
+  const bodyEl = document.getElementById('cls-modal-body');
+  if (kickerEl) kickerEl.textContent = item.privateLinkOnly ? 'Producto Exclusivo para Cliente' : 'Compartir Producto / Servicio';
+  if (titleEl) titleEl.textContent = item.name;
+  if (bodyEl) {
+    bodyEl.innerHTML = `
+      <div class="p-3.5 rounded-2xl bg-slate-900 border border-slate-800 space-y-1.5 text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-slate-400">Precio configurado:</span>
+          <strong class="text-emerald-400 text-sm">${escapeHtml(priceTxt)}</strong>
+        </div>
+        <p class="text-[11px] text-slate-400">
+          ${item.privateLinkOnly
+            ? 'Este producto está oculto del catálogo público y solo es visible para quien abra este enlace.'
+            : 'Quien abra este enlace irá directamente a la ficha y pasarela/WhatsApp de este artículo.'}
+        </p>
+      </div>
+      <div class="space-y-1.5">
+        <label class="block text-xs font-bold text-slate-300">Enlace directo (ya copiado si tu navegador lo permite):</label>
+        <div class="flex gap-2">
+          <input id="share-item-url-input" type="text" readonly value="${escapeHtml(url)}" onclick="this.select()" class="flex-1 bg-slate-900 text-sky-300 font-mono text-xs px-3 py-2.5 rounded-xl border border-slate-700" />
+          <button type="button" onclick="copyShareItemUrl('${escapeHtml(url)}')" class="px-3.5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shrink-0">Copiar</button>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+        <a href="${waHref}" target="_blank" rel="noopener" class="py-2.5 px-4 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-slate-950 text-xs font-extrabold text-center">
+          Enviar Link por WhatsApp
+        </a>
+        ${typeof navigator.share === 'function' ? `
+          <button type="button" onclick="navigator.share({ title: '${escapeHtml(item.name)}', text: 'Mira este producto en Creative Store:', url: '${escapeHtml(url)}' }).catch(()=>{})" class="py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold border border-slate-700">
+            Compartir con App del Teléfono
+          </button>
+        ` : `
+          <button type="button" onclick="closeClassificationModal()" class="py-2.5 px-4 rounded-xl bg-slate-800 text-slate-200 text-xs font-bold">Cerrar</button>
+        `}
+      </div>
+    `;
+  }
+  document.getElementById('admin-classification-modal')?.classList.remove('hidden');
+}
+
 function handleSaveCatalogItem(e) {
   e.preventDefault();
   const priceInput = document.getElementById('item-price');
   const priceOnRequestCb = document.getElementById('item-price-on-request');
+  const quoteWithPriceCb = document.getElementById('item-quote-with-price');
+  const privateLinkOnlyCb = document.getElementById('item-private-link-only');
   const rawPrice = priceInput ? priceInput.value.trim() : '';
   const priceOnRequest = Boolean((priceOnRequestCb && priceOnRequestCb.checked) || rawPrice === '');
   const parsedPrice = priceOnRequest ? null : (Number.isFinite(parseFloat(rawPrice)) ? parseFloat(rawPrice) : null);
+  const quoteWithPrice = Boolean(quoteWithPriceCb && quoteWithPriceCb.checked && !priceOnRequest && parsedPrice !== null);
+  const privateLinkOnly = Boolean(privateLinkOnlyCb && privateLinkOnlyCb.checked);
 
   const checkedPlans = Array.from(document.querySelectorAll('input[name="item-allowed-plan"]:checked')).map(cb => cb.value);
-  if (!priceOnRequest && !checkedPlans.length) {
-    showToast('Marca al menos un tipo de pago o deja el precio vacío para cotizar por WhatsApp', 'error');
+  if (!priceOnRequest && !quoteWithPrice && !checkedPlans.length) {
+    showToast('Marca al menos un tipo de pago, activa "Cotizar con precio" o deja el precio vacío', 'error');
     return;
   }
 
@@ -2811,14 +3383,26 @@ function handleSaveCatalogItem(e) {
     .split(',')
     .map(t => t.trim())
     .filter(Boolean);
+  if (customPrivateTags.length) {
+    const existingPresets = Array.isArray(STORE_STATE.config?.privateTagPresets) ? STORE_STATE.config.privateTagPresets : [];
+    savePrivateTagPresets([...existingPresets, ...customPrivateTags]);
+  }
   const privateTags = Array.from(new Set([...checkedPrivateTags, ...customPrivateTags]));
+
+  const rawCostStr = (document.getElementById('item-cost-price')?.value || '').trim();
+  const costPrice = (rawCostStr !== '' && Number.isFinite(parseFloat(rawCostStr))) ? parseFloat(rawCostStr) : null;
+  const costSource = (document.getElementById('item-source-label')?.value || '').trim();
 
   const data = {
     name: document.getElementById('item-name').value.trim(),
     salesCatalogId: document.getElementById('item-sales-catalog').value,
     type: document.getElementById('item-type').value,
     price: parsedPrice,
+    costPrice,
+    costSource,
     priceOnRequest: priceOnRequest || parsedPrice === null,
+    quoteWithPrice,
+    privateLinkOnly,
     purchaseMode: document.getElementById('item-purchase-mode')?.value || 'unidad',
     purchaseDetail: document.getElementById('item-purchase-detail')?.value.trim() || '',
     category: document.getElementById('item-category').value,
@@ -2858,12 +3442,16 @@ function editCatalogItem(id) {
   const priced = hasFixedPrice(item);
   const priceInput = document.getElementById('item-price');
   const priceCb = document.getElementById('item-price-on-request');
+  const quoteCb = document.getElementById('item-quote-with-price');
+  const privLinkCb = document.getElementById('item-private-link-only');
   if (priceInput) {
     priceInput.value = priced ? item.price : '';
     priceInput.disabled = !priced;
     priceInput.classList.toggle('opacity-50', !priced);
   }
   if (priceCb) priceCb.checked = !priced;
+  if (quoteCb) quoteCb.checked = Boolean(priced && item.quoteWithPrice);
+  if (privLinkCb) privLinkCb.checked = Boolean(item.privateLinkOnly);
 
   const modeEl = document.getElementById('item-purchase-mode');
   const detailEl = document.getElementById('item-purchase-detail');
@@ -2881,15 +3469,16 @@ function editCatalogItem(id) {
   renderAdminItemPlansCheckboxes(item.allowedPlanIds || []);
   renderAdminItemAccountsSelector(item.defaultAccountId || '', item.allowedAccountIds || []);
 
+  const costInput = document.getElementById('item-cost-price');
+  const sourceInput = document.getElementById('item-source-label');
+  if (costInput) costInput.value = (item.costPrice !== null && item.costPrice !== undefined) ? item.costPrice : '';
+  if (sourceInput) sourceInput.value = item.costSource || '';
+  updateItemProfitPreview();
+
   const pTags = Array.isArray(item.privateTags) ? item.privateTags : [];
-  document.querySelectorAll('input[name="item-private-tag"]').forEach(cb => {
-    cb.checked = pTags.some(t => t.toLowerCase() === cb.value.toLowerCase());
-  });
+  renderAdminPrivateTagsChecklist(pTags);
   const customTagEl = document.getElementById('item-private-tags-custom');
-  if (customTagEl) {
-    const extras = pTags.filter(t => !['propio', 'externo'].includes(t.toLowerCase()));
-    customTagEl.value = extras.join(', ');
-  }
+  if (customTagEl) customTagEl.value = '';
 
   scrollToCardForm('admin-item-form-card');
 }
@@ -2899,21 +3488,26 @@ function cancelEditCatalogItem() {
   STORE_STATE.draftItemImages = [];
   document.getElementById('admin-item-form-title').textContent = '3. Agregar Producto o Servicio';
   document.getElementById('admin-item-cancel-edit').classList.add('hidden');
-  ['item-name', 'item-price', 'item-purchase-detail', 'item-badge', 'item-description', 'item-details'].forEach(id => {
+  ['item-name', 'item-price', 'item-cost-price', 'item-source-label', 'item-purchase-detail', 'item-badge', 'item-description', 'item-details'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
   const priceInput = document.getElementById('item-price');
   const priceCb = document.getElementById('item-price-on-request');
+  const quoteCb = document.getElementById('item-quote-with-price');
+  const privLinkCb = document.getElementById('item-private-link-only');
   if (priceInput) { priceInput.disabled = false; priceInput.classList.remove('opacity-50'); }
   if (priceCb) priceCb.checked = false;
+  if (quoteCb) quoteCb.checked = false;
+  if (privLinkCb) privLinkCb.checked = false;
+  updateItemProfitPreview();
   const modeEl = document.getElementById('item-purchase-mode');
   if (modeEl) modeEl.value = 'unidad';
   updatePurchaseDetailPlaceholder('item');
   renderDraftImagesPreview('item');
   renderAdminItemPlansCheckboxes();
   renderAdminItemAccountsSelector('', []);
-  document.querySelectorAll('input[name="item-private-tag"]').forEach(cb => { cb.checked = false; });
+  renderAdminPrivateTagsChecklist([]);
   const customTagEl = document.getElementById('item-private-tags-custom');
   if (customTagEl) customTagEl.value = '';
 }
@@ -3215,6 +3809,7 @@ function openItemDetailModal(itemId) {
   const cfg = STORE_STATE.config;
   const plans = getAllowedPlansForItem(item);
   const priced = hasFixedPrice(item);
+  const isQuoteWithPrice = Boolean(priced && item.quoteWithPrice);
   const modeLabel = formatPurchaseModeLabel(item.purchaseMode, item.purchaseDetail);
   const body = document.getElementById('item-detail-modal-body');
 
@@ -3242,6 +3837,7 @@ function openItemDetailModal(itemId) {
           <div>
             <h3 class="text-2xl font-extrabold text-white leading-tight">${escapeHtml(item.name)}</h3>
             <p class="text-xs text-slate-400 mt-0.5">${escapeHtml(item.category)} · ${escapeHtml(getSalesCatalogName(item.salesCatalogId))}</p>
+            ${item.badge ? `<span class="inline-block mt-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">${escapeHtml(item.badge)}</span>` : ''}
           </div>
 
           <div class="rounded-3xl bg-gradient-to-br from-emerald-950/60 via-slate-900 to-slate-950 border border-emerald-500/20 p-3">
@@ -3266,7 +3862,7 @@ function openItemDetailModal(itemId) {
             ${item.details ? `<p class="text-xs text-slate-400 leading-relaxed whitespace-pre-line pt-1">${escapeHtml(item.details)}</p>` : ''}
           </div>
 
-          ${priced && plans.length ? `
+          ${priced && plans.length && !isQuoteWithPrice ? `
             <div class="space-y-2">
               <div class="text-xs font-bold text-white">Modalidad de Pago</div>
               <div class="flex flex-wrap gap-2">
@@ -3284,10 +3880,15 @@ function openItemDetailModal(itemId) {
         </div>
 
         <div class="sticky bottom-0 pt-3 bg-slate-950/95 border-t border-slate-800 flex items-center gap-2.5">
-          <button type="button" onclick="openQuoteModal('catalog', '${item.id}')" title="Consultar por WhatsApp" class="w-12 h-12 rounded-2xl bg-slate-900 border border-slate-700 text-emerald-400 flex items-center justify-center shrink-0">
-            <i data-lucide="message-circle" class="w-5 h-5"></i>
-          </button>
-          ${priced ? `
+          ${isQuoteWithPrice ? `
+            <a href="${buildWhatsAppUrl(directWaMsg, STORE_STATE.config)}" target="_blank" rel="noopener" class="flex-1 h-12 rounded-full bg-[#25D366] hover:bg-[#1ebe5d] text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg">
+              <i data-lucide="message-circle" class="w-4 h-4"></i>
+              <span>Cotizar / Consultar por WhatsApp</span>
+            </a>
+          ` : (priced ? `
+            <button type="button" onclick="openQuoteModal('catalog', '${item.id}')" title="Consultar por WhatsApp" class="w-12 h-12 rounded-2xl bg-slate-900 border border-slate-700 text-emerald-400 flex items-center justify-center shrink-0">
+              <i data-lucide="message-circle" class="w-5 h-5"></i>
+            </button>
             <button type="button" onclick="addToCart('${item.id}'); closeItemDetailModal();" class="flex-1 h-12 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg">
               <i data-lucide="shopping-cart" class="w-4 h-4"></i>
               <span>Agregar al Carrito</span>
@@ -3296,10 +3897,11 @@ function openItemDetailModal(itemId) {
               Pagar
             </button>
           ` : `
-            <button type="button" onclick="openQuoteModal('catalog', '${item.id}')" class="flex-1 h-12 rounded-full bg-[#25D366] text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2">
+            <a href="${buildWhatsAppUrl(directWaMsg, STORE_STATE.config)}" target="_blank" rel="noopener" class="flex-1 h-12 rounded-full bg-[#25D366] hover:bg-[#1ebe5d] text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2">
+              <i data-lucide="message-circle" class="w-4 h-4"></i>
               <span>Solicitar Cotización</span>
-            </button>
-          `}
+            </a>
+          `)}
         </div>
       </div>
     `;
@@ -3314,6 +3916,7 @@ function openItemDetailModal(itemId) {
         <div class="flex flex-wrap items-center gap-1.5">
           <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">${item.type === 'servicio' ? 'Servicio' : 'Producto'} · ${escapeHtml(item.category)}</span>
           ${modeLabel ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-500/20 text-purple-200 border border-purple-500/30">${escapeHtml(modeLabel)}</span>` : ''}
+          ${item.badge ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">${escapeHtml(item.badge)}</span>` : ''}
         </div>
         <h3 class="text-xl font-extrabold text-white mt-2">${escapeHtml(item.name)}</h3>
         <div class="text-xs text-indigo-300 font-semibold mt-0.5">${escapeHtml(getSalesCatalogName(item.salesCatalogId))}</div>
@@ -3350,7 +3953,7 @@ function openItemDetailModal(itemId) {
       </div>
     ` : ''}
 
-    ${priced && plans.length ? `
+    ${priced && plans.length && !isQuoteWithPrice ? `
       <div class="space-y-2">
         <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Modalidades de pago disponibles</div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -3365,7 +3968,16 @@ function openItemDetailModal(itemId) {
     ` : ''}
 
     <div class="pt-3 border-t border-slate-800 flex flex-wrap gap-2.5">
-      ${priced ? `
+      ${isQuoteWithPrice ? `
+        <a href="${buildWhatsAppUrl(directWaMsg, STORE_STATE.config)}" target="_blank" rel="noopener" class="flex-1 py-3 px-4 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5">
+          <i data-lucide="message-circle" class="w-4 h-4"></i>
+          <span>Cotizar / Consultar por WhatsApp</span>
+        </a>
+        <button onclick="openQuoteModal('catalog', '${item.id}')" class="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 text-xs font-bold flex items-center justify-center gap-1.5">
+          <i data-lucide="file-text" class="w-4 h-4"></i>
+          <span>Personalizar Mensaje</span>
+        </button>
+      ` : (priced ? `
         <button onclick="addToCart('${item.id}'); closeItemDetailModal();" class="flex-1 py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold border border-slate-700">Agregar al Carrito</button>
         <button onclick="closeItemDetailModal(); openPasarelaForItem('${item.id}');" class="flex-1 py-3 px-4 rounded-xl bg-astro-gradient text-white text-xs font-extrabold">Ir a Pasarela y Pagar</button>
         <button onclick="openQuoteModal('catalog', '${item.id}')" class="w-full py-2.5 px-4 rounded-xl bg-[#25D366]/15 hover:bg-[#25D366]/25 text-emerald-300 border border-[#25D366]/35 text-xs font-bold flex items-center justify-center gap-1.5">
@@ -3373,15 +3985,15 @@ function openItemDetailModal(itemId) {
           <span>Pedir Info / Solicitar Cotización por WhatsApp</span>
         </button>
       ` : `
-        <button onclick="openQuoteModal('catalog', '${item.id}')" class="flex-1 py-3 px-4 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5">
-          <i data-lucide="file-text" class="w-4 h-4"></i>
-          <span>Solicitar Cotización</span>
-        </button>
-        <a href="${buildWhatsAppUrl(directWaMsg, STORE_STATE.config)}" target="_blank" rel="noopener" class="flex-1 py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 text-xs font-bold text-center flex items-center justify-center gap-1.5">
+        <a href="${buildWhatsAppUrl(directWaMsg, STORE_STATE.config)}" target="_blank" rel="noopener" class="flex-1 py-3 px-4 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5">
           <i data-lucide="message-circle" class="w-4 h-4"></i>
-          <span>Pedir Info por WhatsApp</span>
+          <span>Solicitar Cotización / Info por WhatsApp</span>
         </a>
-      `}
+        <button onclick="openQuoteModal('catalog', '${item.id}')" class="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 text-xs font-bold flex items-center justify-center gap-1.5">
+          <i data-lucide="file-text" class="w-4 h-4"></i>
+          <span>Formulario Rápido</span>
+        </button>
+      `)}
     </div>
   `;
 
@@ -5871,6 +6483,7 @@ function renderAdminReceivablesManager() {
 
   let totalCollected = 0;
   let totalReceivable = 0;
+  let totalCost = 0;
   let debtorsCount = 0;
   let paidUpCount = 0;
 
@@ -5880,9 +6493,14 @@ function renderAdminReceivablesManager() {
     const debt = Math.max(0, total - paid);
     totalCollected += paid;
     totalReceivable += debt;
+    totalCost += Number(j.costTotal || 0);
     if (debt > 0) debtorsCount += 1;
     else paidUpCount += 1;
   });
+
+  const netProfit = totalCollected - totalCost;
+  const resaleItems = (STORE_STATE.catalog || []).filter(i => hasFixedPrice(i) && i.costPrice !== null && i.costPrice !== undefined);
+  const potentialMargin = resaleItems.reduce((s, i) => s + (Number(i.price) - Number(i.costPrice)), 0);
 
   const pendingReports = STORE_STATE.paymentReports.filter(r => r.status === 'Pendiente');
   const pendingAmt = pendingReports.reduce((s, r) => s + Number(r.amountReported || 0), 0);
@@ -5895,6 +6513,18 @@ function renderAdminReceivablesManager() {
   setTxt('fin-stat-pending-count', pendingReports.length);
   setTxt('fin-stat-pending-amt', `${sym}${pendingAmt.toFixed(2)} reportados`);
   setTxt('fin-stat-clients-ratio', `${debtorsCount} deben · ${paidUpCount} al día`);
+  setTxt('fin-stat-cost', `${sym}${totalCost.toFixed(2)}`);
+  const netProfitEl = document.getElementById('fin-stat-net-profit');
+  if (netProfitEl) {
+    netProfitEl.textContent = `${netProfit >= 0 ? '' : '-'}${sym}${Math.abs(netProfit).toFixed(2)}`;
+    netProfitEl.className = `text-lg font-extrabold mt-0.5 ${netProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+  }
+  setTxt(
+    'fin-stat-catalog-margin',
+    resaleItems.length
+      ? `${resaleItems.length} producto(s) · Suma margen: +${sym}${potentialMargin.toFixed(2)}`
+      : 'Sin productos de reventa registrados'
+  );
 
   const filtered = STORE_STATE.activeJobs.filter(j => {
     const debt = Math.max(0, Number(j.totalAmount || 0) - Number(j.paidAmount || 0));
@@ -5956,6 +6586,7 @@ function renderAdminReceivablesManager() {
               <span class="text-slate-400">Total: <strong class="text-white">${escapeHtml(sym)}${total.toFixed(2)}</strong></span>
               <span class="text-slate-400">Pagado: <strong class="text-emerald-400">${escapeHtml(sym)}${paid.toFixed(2)}</strong></span>
               <span class="text-slate-400">Saldo: <strong class="${debt > 0 ? 'text-rose-400' : 'text-emerald-400'}">${escapeHtml(sym)}${debt.toFixed(2)} (${formatBs(debt, usdRate)})</strong></span>
+              ${Number(j.costTotal || 0) > 0 ? `<span class="text-amber-300">Costo: <strong>${escapeHtml(sym)}${Number(j.costTotal).toFixed(2)}</strong> · Ganancia: <strong class="${(paid - Number(j.costTotal)) >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${(paid - Number(j.costTotal)) >= 0 ? '+' : '-'}${escapeHtml(sym)}${Math.abs(paid - Number(j.costTotal)).toFixed(2)}</strong></span>` : ''}
             </div>
           `}
         </div>
@@ -6238,6 +6869,12 @@ async function syncAllFromSupabase(showFeedback = false, options = {}) {
 
   // Actualizar vistas SIN resetear scroll ni interrumpir escritura en formularios
   refreshUIWithoutDisruptingUser(Boolean(options.onlyPaymentCheck));
+
+  if (STORE_STATE.pendingDeepLinkItemId && STORE_STATE.catalog.some(i => i.id === STORE_STATE.pendingDeepLinkItemId)) {
+    const deepId = STORE_STATE.pendingDeepLinkItemId;
+    STORE_STATE.pendingDeepLinkItemId = null;
+    openItemDetailModal(deepId);
+  }
 
   if (showFeedback) showToast('Datos sincronizados con Supabase');
   return true;
@@ -6566,8 +7203,61 @@ function downloadAdminJobsPeriodPdf() {
 }
 
 // ============================================================================
-// CONTRATOS PRIVADOS + FIRMA TÁCTIL EN PANTALLA + PDF
+// CONTRATOS PRIVADOS + PLANTILLA PDF PROPIA + FIRMA TÁCTIL EN PANTALLA
 // ============================================================================
+function toggleCustomContractSigCoords() {
+  const sel = document.getElementById('ctr-sig-position');
+  const box = document.getElementById('ctr-sig-custom-box');
+  if (!sel || !box) return;
+  box.classList.toggle('hidden', sel.value !== 'custom');
+}
+
+function updateContractPdfStatusUI() {
+  const statusEl = document.getElementById('ctr-pdf-status');
+  const clearBtn = document.getElementById('ctr-pdf-clear-btn');
+  const draft = STORE_STATE.draftContractPdf;
+  if (statusEl) {
+    statusEl.innerHTML = draft && draft.dataUrl
+      ? `<span class="text-emerald-300 font-bold">Plantilla PDF cargada:</span> <span class="text-white">${escapeHtml(draft.name || 'contrato.pdf')}</span> — la firma se estampará automáticamente en la posición elegida.`
+      : 'Sin PDF adjunto — se generará un documento con el texto inferior.';
+  }
+  if (clearBtn) {
+    clearBtn.classList.toggle('hidden', !(draft && draft.dataUrl));
+  }
+}
+
+function clearContractPdfTemplate() {
+  STORE_STATE.draftContractPdf = null;
+  const inp = document.getElementById('ctr-pdf-file');
+  if (inp) inp.value = '';
+  updateContractPdfStatusUI();
+}
+
+function handleContractPdfTemplateUpload(e) {
+  const file = e.target?.files?.[0];
+  if (!file) return;
+  if (file.size > 2.5 * 1024 * 1024) {
+    showToast('El PDF supera los 2.5 MB permitidos. Comprímelo o usa uno más ligero.', 'error');
+    e.target.value = '';
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    STORE_STATE.draftContractPdf = {
+      name: file.name || 'Plantilla_Contrato.pdf',
+      dataUrl: String(reader.result || '')
+    };
+    const titleEl = document.getElementById('ctr-title');
+    if (titleEl && !titleEl.value.trim()) {
+      titleEl.value = (file.name || '').replace(/\.pdf$/i, '');
+    }
+    updateContractPdfStatusUI();
+    showToast('PDF cargado como plantilla de contrato');
+  };
+  reader.onerror = () => showToast('No se pudo leer el archivo PDF', 'error');
+  reader.readAsDataURL(file);
+}
+
 function fillDefaultContractTemplate() {
   const client = document.getElementById('ctr-client')?.value.trim() || '[NOMBRE DEL CLIENTE]';
   const docId = document.getElementById('ctr-doc')?.value.trim() || '[CÉDULA / RIF]';
@@ -6589,14 +7279,31 @@ function fillDefaultContractTemplate() {
 
 function handleSaveContract(e) {
   e.preventDefault();
+  const hasPdf = Boolean(STORE_STATE.draftContractPdf && STORE_STATE.draftContractPdf.dataUrl);
+  const rawTitle = document.getElementById('ctr-title').value.trim();
+  const title = rawTitle || (hasPdf ? STORE_STATE.draftContractPdf.name.replace(/\.pdf$/i, '') : 'Contrato Privado');
+  const clientName = document.getElementById('ctr-client').value.trim() || 'Cliente';
+  const body = document.getElementById('ctr-body').value.trim();
+
+  if (!hasPdf && !body) {
+    showToast('Escribe las cláusulas del contrato o sube un archivo PDF como plantilla', 'error');
+    return;
+  }
+
   const data = {
-    title: document.getElementById('ctr-title').value.trim(),
-    clientName: document.getElementById('ctr-client').value.trim(),
+    title,
+    clientName,
     clientDoc: document.getElementById('ctr-doc').value.trim(),
     clientPhone: document.getElementById('ctr-phone').value.trim(),
     amountInfo: document.getElementById('ctr-amount').value.trim(),
     date: document.getElementById('ctr-date').value || new Date().toISOString().slice(0, 10),
-    body: document.getElementById('ctr-body').value.trim()
+    body,
+    templatePdfName: hasPdf ? STORE_STATE.draftContractPdf.name : '',
+    templatePdfDataUrl: hasPdf ? STORE_STATE.draftContractPdf.dataUrl : '',
+    sigPosition: document.getElementById('ctr-sig-position')?.value || 'bottom-left',
+    sigXPct: Number(document.getElementById('ctr-sig-x-pct')?.value || 10),
+    sigYPct: Number(document.getElementById('ctr-sig-y-pct')?.value || 14),
+    stampClientInfo: Boolean(document.getElementById('ctr-stamp-client-info')?.checked)
   };
 
   if (STORE_STATE.editingContractId) {
@@ -6631,6 +7338,17 @@ function editContract(id) {
   document.getElementById('ctr-amount').value = c.amountInfo || '';
   document.getElementById('ctr-date').value = c.date || '';
   document.getElementById('ctr-body').value = c.body || '';
+  STORE_STATE.draftContractPdf = c.templatePdfDataUrl
+    ? { name: c.templatePdfName || 'Plantilla.pdf', dataUrl: c.templatePdfDataUrl }
+    : null;
+  if (document.getElementById('ctr-sig-position')) {
+    document.getElementById('ctr-sig-position').value = c.sigPosition || 'bottom-left';
+    toggleCustomContractSigCoords();
+  }
+  if (document.getElementById('ctr-sig-x-pct')) document.getElementById('ctr-sig-x-pct').value = c.sigXPct ?? 10;
+  if (document.getElementById('ctr-sig-y-pct')) document.getElementById('ctr-sig-y-pct').value = c.sigYPct ?? 14;
+  if (document.getElementById('ctr-stamp-client-info')) document.getElementById('ctr-stamp-client-info').checked = c.stampClientInfo !== false;
+  updateContractPdfStatusUI();
 }
 
 function cancelEditContract() {
@@ -6641,6 +7359,12 @@ function cancelEditContract() {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
+  if (document.getElementById('ctr-sig-position')) {
+    document.getElementById('ctr-sig-position').value = 'bottom-left';
+    toggleCustomContractSigCoords();
+  }
+  if (document.getElementById('ctr-stamp-client-info')) document.getElementById('ctr-stamp-client-info').checked = true;
+  clearContractPdfTemplate();
 }
 
 function deleteContract(id) {
@@ -6648,6 +7372,21 @@ function deleteContract(id) {
   saveToStorage(STORE_STORAGE_KEYS.CONTRACTS, STORE_STATE.contracts);
   renderAdminContractsList();
   showToast('Contrato eliminado');
+}
+
+function shareContractWhatsApp(id) {
+  const c = STORE_STATE.contracts.find(x => x.id === id);
+  if (!c) return;
+  const brand = STORE_STATE.config?.brandName || 'Creative Store';
+  const msg =
+    `Hola ${c.clientName || ''}, te comparto los datos de tu contrato "${c.title}" con ${brand}.\n` +
+    (c.amountInfo ? `Acuerdo: ${c.amountInfo}\n` : '') +
+    `Estado: ${c.signatureDataUrl ? 'Firmado digitalmente ✅' : 'Listo para firma / revisión 📄'}`;
+  const digits = String(c.clientPhone || '').replace(/\D+/g, '');
+  const waUrl = digits
+    ? `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`
+    : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  window.open(waUrl, '_blank', 'noopener');
 }
 
 function renderAdminContractsList() {
@@ -6658,8 +7397,17 @@ function renderAdminContractsList() {
     return;
   }
 
+  const posLabels = {
+    'bottom-left': 'Abajo Izq.',
+    'bottom-center': 'Abajo Centro',
+    'bottom-right': 'Abajo Der.',
+    'top-right': 'Arriba Der.',
+    'custom': 'Personalizada'
+  };
+
   el.innerHTML = STORE_STATE.contracts.map(c => {
     const signed = Boolean(c.signatureDataUrl);
+    const hasPdf = Boolean(c.templatePdfDataUrl);
     return `
       <div class="p-4 rounded-2xl bg-slate-900/90 border ${signed ? 'border-emerald-500/35' : 'border-slate-800'} space-y-2.5">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -6669,9 +7417,10 @@ function renderAdminContractsList() {
               <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${signed ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'}">
                 ${signed ? 'Firmado' : 'Pendiente de firma'}
               </span>
+              ${hasPdf ? `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">PDF: ${escapeHtml(c.templatePdfName || 'Plantilla')} (${posLabels[c.sigPosition] || 'Abajo Izq.'})</span>` : ''}
             </div>
             <div class="text-xs text-slate-400 mt-0.5">
-              Cliente: <strong class="text-slate-200">${escapeHtml(c.clientName)}</strong> ${c.clientDoc ? `(${escapeHtml(c.clientDoc)})` : ''} · Fecha: ${escapeHtml(c.date || '')} ${c.amountInfo ? `· ${escapeHtml(c.amountInfo)}` : ''}
+              Cliente: <strong class="text-slate-200">${escapeHtml(c.clientName || 'Cliente')}</strong> ${c.clientDoc ? `(${escapeHtml(c.clientDoc)})` : ''} · Fecha: ${escapeHtml(c.date || '')} ${c.amountInfo ? `· ${escapeHtml(c.amountInfo)}` : ''}
             </div>
           </div>
           <div class="flex flex-wrap gap-1.5 shrink-0">
@@ -6680,6 +7429,9 @@ function renderAdminContractsList() {
             </button>
             <button type="button" onclick="downloadSignedContractPdf('${c.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold">
               PDF
+            </button>
+            <button type="button" onclick="shareContractWhatsApp('${c.id}')" class="px-3 py-1.5 rounded-xl bg-[#25D366]/20 text-emerald-300 border border-[#25D366]/35 text-xs font-bold">
+              WhatsApp
             </button>
             <button type="button" onclick="editContract('${c.id}')" class="px-2.5 py-1.5 rounded-xl bg-slate-800 text-sky-300 text-xs font-semibold">Editar</button>
             <button type="button" onclick="deleteContract('${c.id}')" class="px-2.5 py-1.5 rounded-xl bg-rose-500/15 text-rose-300 text-xs font-semibold">Eliminar</button>
@@ -6701,8 +7453,12 @@ function openContractSignatureModal(contractId) {
   _sigHasInk = false;
 
   document.getElementById('sig-modal-title').textContent = c.title || 'Contrato';
-  document.getElementById('sig-modal-client').textContent = `Cliente: ${c.clientName}${c.clientDoc ? ` (${c.clientDoc})` : ''}`;
-  document.getElementById('sig-modal-preview').textContent = c.body || '';
+  document.getElementById('sig-modal-client').textContent = `Cliente: ${c.clientName || 'Cliente'}${c.clientDoc ? ` (${c.clientDoc})` : ''}`;
+  document.getElementById('sig-modal-preview').textContent = c.body
+    ? c.body
+    : (c.templatePdfDataUrl
+      ? `Plantilla PDF adjunta: ${c.templatePdfName || 'contrato.pdf'}. Al aceptar, la firma se estampará en la posición configurada.`
+      : '');
   document.getElementById('contract-signature-modal').classList.remove('hidden');
 
   const canvas = document.getElementById('contract-sig-canvas');
@@ -6772,10 +7528,113 @@ function saveContractSignature() {
   showToast('Firma estampada en el contrato');
 }
 
-function downloadSignedContractPdf(contractId) {
+function dataUrlToUint8Array(dataUrl) {
+  const base64 = String(dataUrl || '').split(',')[1] || '';
+  const bin = atob(base64);
+  const len = bin.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+function uint8ArrayToBase64(bytes) {
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function saveRawPdfBytes(bytes, fileName) {
+  if (window.AndroidAdminBridge && typeof window.AndroidAdminBridge.savePdfToDownloads === 'function') {
+    try {
+      const dataUri = 'data:application/pdf;base64,' + uint8ArrayToBase64(bytes);
+      window.AndroidAdminBridge.savePdfToDownloads(dataUri, fileName);
+      return;
+    } catch (e) {}
+  }
+  const blob = new Blob([bytes], { type: 'application/pdf' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+async function downloadSignedContractPdf(contractId) {
   const c = STORE_STATE.contracts.find(x => x.id === contractId);
+  if (!c) return;
+  const safeName = `Contrato_${(c.clientName || c.title || 'Cliente').replace(/\s+/g, '_')}.pdf`;
+
+  if (c.templatePdfDataUrl) {
+    const pdfLib = window.PDFLib;
+    if (!pdfLib || !pdfLib.PDFDocument) {
+      showToast('Falta conexión para cargar el motor de plantillas PDF (pdf-lib)', 'error');
+      return;
+    }
+    try {
+      const pdfBytes = dataUrlToUint8Array(c.templatePdfDataUrl);
+      const pdfDoc = await pdfLib.PDFDocument.load(pdfBytes);
+      const pages = pdfDoc.getPages();
+      const page = pages[pages.length - 1];
+      const { width, height } = page.getSize();
+
+      const sigW = Math.min(165, width * 0.34);
+      const sigH = sigW * 0.38;
+      let sigX = 38;
+      let sigY = 58;
+      const pos = c.sigPosition || 'bottom-left';
+      if (pos === 'bottom-center') {
+        sigX = (width - sigW) / 2;
+        sigY = 58;
+      } else if (pos === 'bottom-right') {
+        sigX = width - sigW - 38;
+        sigY = 58;
+      } else if (pos === 'top-right') {
+        sigX = width - sigW - 38;
+        sigY = height - sigH - 52;
+      } else if (pos === 'custom') {
+        sigX = Math.max(12, Math.min(width - sigW - 12, (width * Number(c.sigXPct || 10)) / 100));
+        sigY = Math.max(36, Math.min(height - sigH - 12, (height * Number(c.sigYPct || 14)) / 100));
+      }
+
+      if (c.signatureDataUrl) {
+        const pngBytes = dataUrlToUint8Array(c.signatureDataUrl);
+        const sigImage = await pdfDoc.embedPng(pngBytes);
+        page.drawImage(sigImage, { x: sigX, y: sigY, width: sigW, height: sigH });
+      }
+      page.drawLine({
+        start: { x: sigX, y: sigY - 4 },
+        end: { x: sigX + sigW, y: sigY - 4 },
+        thickness: 0.9,
+        color: pdfLib.rgb(0.2, 0.25, 0.35)
+      });
+
+      const font = await pdfDoc.embedFont(pdfLib.StandardFonts.Helvetica);
+      const sanitize = str => String(str || '').replace(/[^\x20-\xFF]/g, '');
+      if (c.stampClientInfo !== false) {
+        const label = sanitize(`Firma: ${c.clientName || 'Cliente'}${c.clientDoc ? ` (${c.clientDoc})` : ''}`);
+        const dateTxt = sanitize(c.signedAt ? `Firmado: ${new Date(c.signedAt).toLocaleString('es-VE')}` : (c.date ? `Fecha: ${c.date}` : 'Pendiente de firma'));
+        page.drawText(label, { x: sigX, y: sigY - 14, size: 8.5, font, color: pdfLib.rgb(0.1, 0.14, 0.22) });
+        page.drawText(dateTxt, { x: sigX, y: sigY - 24, size: 7.5, font, color: pdfLib.rgb(0.35, 0.4, 0.48) });
+      }
+
+      const outBytes = await pdfDoc.save();
+      saveRawPdfBytes(outBytes, safeName);
+      showToast('PDF del contrato con firma descargado');
+      return;
+    } catch (err) {
+      showToast('Error al estampar firma en la plantilla PDF', 'error');
+      return;
+    }
+  }
+
   const jspdfLib = window.jspdf && window.jspdf.jsPDF ? window.jspdf.jsPDF : null;
-  if (!c || !jspdfLib) return;
+  if (!jspdfLib) return;
 
   const doc = new jspdfLib({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const brand = STORE_STATE.config?.brandName || 'Creative Store';
@@ -6818,7 +7677,7 @@ function downloadSignedContractPdf(contractId) {
     doc.text('Pendiente de firma del cliente', 14, sigY + 25);
   }
 
-  saveJsPdfDocument(doc, `Contrato_${(c.clientName || 'Cliente').replace(/\s+/g, '_')}.pdf`);
+  saveJsPdfDocument(doc, safeName);
   showToast('PDF del contrato descargado');
 }
 
