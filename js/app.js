@@ -715,8 +715,7 @@ function triggerHeroBannerAction(idx) {
   }
 }
 
-function renderMobileHeroCarousel() {
-  const heroEl = document.getElementById('mob-hero-banner');
+function renderHeroBannerIntoElement(heroEl, isDesktop = false) {
   if (!heroEl) return;
 
   const banners = getEffectiveHeroBanners();
@@ -758,36 +757,51 @@ function renderMobileHeroCarousel() {
     heroEl.addEventListener('touchcancel', () => {
       _mobHeroTouchPaused = false;
     }, { passive: true });
+
+    if (isDesktop) {
+      heroEl.addEventListener('mouseenter', () => { _mobHeroTouchPaused = true; });
+      heroEl.addEventListener('mouseleave', () => { _mobHeroTouchPaused = false; });
+    }
   }
 
   heroEl.innerHTML = `
     ${imgSrc ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(slide.title)}" class="absolute inset-0 w-full h-full object-cover pointer-events-none transition-opacity duration-500" style="opacity: ${opacityFrac};" />` : ''}
     <div class="absolute inset-0 bg-gradient-to-r from-emerald-950/90 via-emerald-950/55 to-emerald-900/20 pointer-events-none"></div>
 
-    <div class="relative z-10 flex-1 flex flex-col justify-center max-w-[85%] space-y-1.5">
-      <div class="text-lg sm:text-xl font-extrabold text-white leading-tight drop-shadow-sm">${escapeHtml(slide.title)}</div>
-      ${slide.subtitle ? `<p class="text-[11px] text-emerald-100/90 leading-snug line-clamp-2 drop-shadow-sm">${escapeHtml(slide.subtitle)}</p>` : ''}
+    <div class="relative z-10 flex-1 flex flex-col justify-center ${isDesktop ? 'max-w-[78%] space-y-2' : 'max-w-[85%] space-y-1.5'}">
+      <div class="${isDesktop ? 'text-2xl' : 'text-lg sm:text-xl'} font-extrabold text-white leading-tight drop-shadow-sm">${escapeHtml(slide.title)}</div>
+      ${slide.subtitle ? `<p class="${isDesktop ? 'text-xs sm:text-sm' : 'text-[11px]'} text-emerald-100/90 leading-snug line-clamp-2 drop-shadow-sm">${escapeHtml(slide.subtitle)}</p>` : ''}
       <div class="pt-1">
-        <button type="button" onclick="event.stopPropagation(); triggerHeroBannerAction(${_mobHeroIdx});" class="px-4 py-1.5 rounded-full bg-white text-slate-950 text-xs font-extrabold shadow-md hover:bg-emerald-50 transition">
+        <button type="button" onclick="event.stopPropagation(); triggerHeroBannerAction(${_mobHeroIdx});" class="px-4 ${isDesktop ? 'py-2 text-xs' : 'py-1.5 text-xs'} rounded-full bg-white text-slate-950 font-extrabold shadow-md hover:bg-emerald-50 transition">
           ${escapeHtml(slide.ctaText || 'Explorar Ahora')}
         </button>
       </div>
     </div>
 
     <div class="relative z-10 flex items-center justify-between pt-2">
-      <span class="w-7"></span>
+      ${isDesktop && banners.length > 1 ? `
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="event.stopPropagation(); setMobileHeroSlide(_mobHeroIdx - 1);" aria-label="Anuncio anterior" class="w-7 h-7 rounded-full bg-slate-950/55 hover:bg-slate-900 border border-white/15 text-white/90 flex items-center justify-center text-xs font-bold">&lsaquo;</button>
+          <button type="button" onclick="event.stopPropagation(); setMobileHeroSlide(_mobHeroIdx + 1);" aria-label="Siguiente anuncio" class="w-7 h-7 rounded-full bg-slate-950/55 hover:bg-slate-900 border border-white/15 text-white/90 flex items-center justify-center text-xs font-bold">&rsaquo;</button>
+        </div>
+      ` : '<span class="w-7"></span>'}
       <div class="flex items-center justify-center gap-1.5">
         ${banners.map((_, idx) => `
           <button type="button" onclick="event.stopPropagation(); setMobileHeroSlide(${idx});" aria-label="Anuncio ${idx + 1}" class="h-1.5 rounded-full transition-all ${idx === _mobHeroIdx ? 'w-5 bg-white' : 'w-1.5 bg-white/40'}"></button>
         `).join('')}
       </div>
       ${banners.length > 1 ? `
-        <button type="button" onclick="event.stopPropagation(); toggleMobileHeroPause();" title="${_mobHeroPausedByUser ? 'Reanudar rotación' : 'Mantener este anuncio'}" class="w-7 h-7 rounded-full bg-slate-950/55 border border-white/15 text-white/90 flex items-center justify-center text-[10px] font-bold">
+        <button type="button" onclick="event.stopPropagation(); toggleMobileHeroPause();" title="${_mobHeroPausedByUser ? 'Reanudar rotación' : 'Mantener este anuncio'}" class="w-7 h-7 rounded-full bg-slate-950/55 hover:bg-slate-900 border border-white/15 text-white/90 flex items-center justify-center text-[10px] font-bold">
           ${_mobHeroPausedByUser ? '▶' : '⏸'}
         </button>
       ` : '<span class="w-7"></span>'}
     </div>
   `;
+}
+
+function renderMobileHeroCarousel() {
+  renderHeroBannerIntoElement(document.getElementById('mob-hero-banner'), false);
+  renderHeroBannerIntoElement(document.getElementById('desk-hero-banner'), true);
 
   if (!_mobHeroTimer) {
     _mobHeroTimer = setInterval(() => {
@@ -817,7 +831,8 @@ function renderMobileHomeStorefront() {
 
   const allItems = (Array.isArray(STORE_STATE.catalog) ? STORE_STATE.catalog : []).filter(i => !i.privateLinkOnly);
 
-  if (heroEl && !_mobHeroTouchPaused) {
+  const deskHeroEl = document.getElementById('desk-hero-banner');
+  if ((heroEl || deskHeroEl) && !_mobHeroTouchPaused) {
     renderMobileHeroCarousel();
   }
 
@@ -4107,7 +4122,7 @@ function cancelEditHeroBanner() {
   STORE_STATE.draftBannerImageDataUrl = '';
   const titleEl = document.getElementById('admin-banner-form-title');
   const cancelBtn = document.getElementById('admin-banner-cancel-edit');
-  if (titleEl) titleEl.textContent = '1.5. Anuncios del Carrusel Móvil (Hasta 3 Anuncios)';
+  if (titleEl) titleEl.textContent = '1.5. Anuncios del Carrusel Principal — Web y Móvil (Hasta 3 Anuncios)';
   if (cancelBtn) cancelBtn.classList.add('hidden');
   ['bnr-title', 'bnr-subtitle', 'bnr-cta', 'bnr-image-url', 'bnr-action-url'].forEach(id => {
     const el = document.getElementById(id);
